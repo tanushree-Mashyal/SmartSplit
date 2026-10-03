@@ -30,7 +30,7 @@ const SmartSplit = {
     settlements() { return this.get(this.keys.settlements, []); },
     profile() {
         return this.get(this.keys.profile, {
-            name: "Tanushree",
+            name: "",
             upi: "",
             currency: "inr",
             reminder: false
