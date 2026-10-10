@@ -7,87 +7,500 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>SmartSplit - Profile</title>
+
     <link rel="stylesheet" href="style.css">
+
+    <style>
+        
+<style>
+    body {
+        margin: 0;
+        padding-bottom: 40px;
+        background: #0b1020;
+        color: #e5e7eb;
+    }
+
+    .profile-container {
+        max-width: 900px;
+        margin: 35px auto;
+        padding: 0 22px;
+    }
+
+    .profile-header {
+        margin-bottom: 28px;
+    }
+
+    .profile-header h1 {
+        color: #f8fafc;
+        font-size: 32px;
+        letter-spacing: -0.8px;
+    }
+
+    .profile-header p,
+    .muted {
+        color: #94a3b8;
+    }
+
+    .profile-card {
+        background: linear-gradient(145deg, #171f35, #11182b);
+        color: #e5e7eb;
+        border: 1px solid #283651;
+        border-radius: 20px;
+        padding: 26px;
+        margin-bottom: 22px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+    }
+
+    .profile-card h3 {
+        color: #f8fafc;
+        margin-top: 0;
+        margin-bottom: 20px;
+        font-size: 19px;
+    }
+
+    .profile-top {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        flex-wrap: wrap;
+    }
+
+    .avatar-wrapper {
+        position: relative;
+        width: 125px;
+        height: 125px;
+        flex-shrink: 0;
+    }
+
+    #profile-photo-preview {
+        width: 125px;
+        height: 125px;
+        object-fit: cover;
+        border-radius: 50%;
+        border: 3px solid #6366f1;
+        background: #202b44;
+        box-shadow: 0 0 24px rgba(99, 102, 241, 0.2);
+    }
+
+    .photo-edit {
+        position: absolute;
+        bottom: 2px;
+        right: 2px;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #6366f1;
+        color: #ffffff;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border: 3px solid #171f35;
+        cursor: pointer;
+        font-size: 18px;
+    }
+
+    .profile-identity {
+        flex: 1;
+        min-width: 180px;
+    }
+
+    .profile-identity h2 {
+        color: #f8fafc;
+        font-size: 25px;
+        margin: 0 0 8px;
+    }
+
+    .profile-identity p {
+        color: #94a3b8;
+        margin-bottom: 16px;
+    }
+
+    .field {
+        margin-bottom: 20px;
+    }
+
+    .field label {
+        display: block;
+        margin-bottom: 9px;
+        color: #cbd5e1;
+        font-weight: 600;
+    }
+
+    .field input,
+    .field select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 13px 14px;
+        background: #0b1223;
+        color: #f1f5f9;
+        border: 1px solid #34425e;
+        border-radius: 10px;
+        font-size: 15px;
+        outline: none;
+    }
+
+    .field input::placeholder {
+        color: #64748b;
+    }
+
+    .field input:focus,
+    .field select:focus {
+        border-color: #818cf8;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+    }
+
+    .profile-actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 24px;
+    }
+
+    .profile-actions button,
+    .secondary-button {
+        padding: 12px 18px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: 0.2s ease;
+    }
+
+    .primary-button {
+        background: linear-gradient(135deg, #6366f1, #4f46e5);
+        color: white;
+        border: 1px solid #818cf8;
+    }
+
+    .primary-button:hover {
+        background: linear-gradient(135deg, #818cf8, #6366f1);
+        transform: translateY(-1px);
+    }
+
+    .secondary-button {
+        background: #202b44;
+        color: #e2e8f0;
+        border: 1px solid #3b4b68;
+    }
+
+    .secondary-button:hover {
+        background: #293753;
+        border-color: #64748b;
+    }
+
+    .danger-button {
+        color: #fca5a5;
+        border: 1px solid #7f1d1d;
+        background: #351b29;
+    }
+
+    .qr-layout {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        flex-wrap: wrap;
+    }
+
+    #upi-qr {
+        min-width: 220px;
+        min-height: 220px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        border: 1px solid #475569;
+        border-radius: 16px;
+        padding: 10px;
+        box-sizing: border-box;
+    }
+
+    #upi-qr img,
+    #upi-qr canvas {
+        max-width: 200px;
+        height: auto;
+    }
+
+    .qr-info {
+        flex: 1;
+        min-width: 200px;
+    }
+
+    .qr-info h4 {
+        color: #f8fafc;
+        font-size: 18px;
+    }
+
+    .qr-info p {
+        color: #94a3b8;
+        line-height: 1.7;
+    }
+
+    .reminder-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        line-height: 1.6;
+        cursor: pointer;
+    }
+
+    .reminder-option input {
+        margin-top: 5px;
+        width: 18px;
+        height: 18px;
+        accent-color: #818cf8;
+        flex-shrink: 0;
+    }
+
+    #profile-status,
+    #qr-status,
+    #reminder-status {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #67e8f9;
+    }
+
+    #profile-status:empty {
+        display: none;
+    }
+
+    @media (max-width: 600px) {
+        .profile-container {
+            margin-top: 22px;
+            padding: 0 14px;
+        }
+
+        .profile-header h1 {
+            font-size: 27px;
+        }
+
+        .profile-card {
+            padding: 19px;
+            border-radius: 16px;
+        }
+
+        .profile-top {
+            gap: 16px;
+        }
+
+        .avatar-wrapper,
+        #profile-photo-preview {
+            width: 100px;
+            height: 100px;
+        }
+    }
+</style>
+
+    </style>
 </head>
 
 <body>
+
     <nav>
-    <a href="index.html">Dashboard</a>
-    <a href="group.html">Groups</a>
-    <a href="add-expense.html">Add Expense</a>
-    <a href="settlements.html">Settlements</a>
-    <a href="analytics.html">Analytics</a>
-    <a href="profile.html">Profile</a>
-</nav>
+        <a href="index.html">Dashboard</a>
+        <a href="group.html">Groups</a>
+        <a href="add-expense.html">Add Expense</a>
+        <a href="settlements.html">Settlements</a>
+        <a href="analytics.html">Analytics</a>
+        <a href="profile.html">Profile</a>
+    </nav>
 
-    <h1>SmartSplit</h1>
+    <main class="profile-container">
 
-    <h2>Profile & Settings</h2>
+        <header class="profile-header">
+            <h1>My Profile</h1>
+            <p>Manage your personal details and payment preferences.</p>
+        </header>
 
-    <!-- Profile Information -->
+        <!-- PROFILE PHOTO -->
 
-    <h3>Profile Information</h3>
+        <section class="profile-card">
 
-    <label for="name">Name:</label>
-    <input type="text" id="name" name="name" placeholder="Enter your name">
+            <div class="profile-top">
 
-    <br><br>
+                <div class="avatar-wrapper">
+                    <img
+                        id="profile-photo-preview"
+                        src="https://placehold.co/160x160?text=Profile"
+                        alt="Your profile photo"
+                    >
 
-    <label for="upi">UPI ID:</label>
-<input type="text" id="upi" name="upi" placeholder="example@upi">
-    
+                    <label
+                        for="profile-picture"
+                        class="photo-edit"
+                        title="Change profile photo"
+                    >✎</label>
 
-    <br><br>
+                    <input
+                        type="file"
+                        id="profile-picture"
+                        name="profile-picture"
+                        accept="image/*"
+                        hidden
+                    >
+                </div>
 
-    <!-- Profile Picture -->
+                <div class="profile-identity">
+                    <h2 id="profile-display-name">Your Name</h2>
+                    <p>SmartSplit Member</p>
 
-    <h3>Profile Picture</h3>
+                    <button
+                        type="button"
+                        id="remove-photo-button"
+                        class="secondary-button"
+                    >
+                        Remove photo
+                    </button>
+                </div>
 
-    <input type="file" id="profile-picture" name="profile-picture">
+            </div>
 
-    <br><br>
+        </section>
 
-    <!-- Currency -->
+        <!-- PROFILE INFORMATION -->
 
-    <h3>Currency</h3>
+        <section class="profile-card">
 
-    <label for="currency">Select Currency:</label>
+            <h3>Personal Information</h3>
 
-    <select id="currency" name="currency">
-        <option value="inr">Indian Rupee (₹)</option>
-        <option value="usd">US Dollar ($)</option>
-        <option value="eur">Euro (€)</option>
-        <option value="gbp">British Pound (£)</option>
-    </select>
+            <div class="field">
+                <label for="name">Full name</label>
+                <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    placeholder="Enter your name"
+                    maxlength="80"
+                    autocomplete="name"
+                >
+            </div>
 
-    <br><br>
+            <div class="field">
+                <label for="upi">UPI ID</label>
+                <input
+                    type="text"
+                    id="upi"
+                    name="upi"
+                    placeholder="example@upi"
+                    maxlength="100"
+                    autocomplete="off"
+                    spellcheck="false"
+                >
+                <small class="muted">
+                    Used to generate your payment QR code.
+                </small>
+            </div>
 
-    <!-- Payment Reminder -->
+            <div class="field">
+                <label for="currency">Preferred currency</label>
 
-    <h3>Payment Reminder</h3>
+                <select id="currency" name="currency">
+                    <option value="inr">Indian Rupee (₹)</option>
+                    <option value="usd">US Dollar ($)</option>
+                    <option value="eur">Euro (€)</option>
+                    <option value="gbp">British Pound (£)</option>
+                </select>
+            </div>
 
-    <p>
-        Get a reminder every 48 hours when a payment is still pending.
-    </p>
+            <div class="profile-actions">
+                <button
+                    type="button"
+                    id="save-profile-button"
+                    class="primary-button"
+                >
+                    Save Changes
+                </button>
 
-    <input type="checkbox" id="payment-reminder" name="payment-reminder">
+                <button
+                    type="button"
+                    id="logout-button"
+                    class="secondary-button"
+                >
+                    Logout
+                </button>
+            </div>
 
-    <label for="payment-reminder">
-        Enable payment reminders
-    </label>
+            <p id="profile-status" role="status" aria-live="polite"></p>
 
-    <br><br>
+        </section>
 
-    <button type="button" id="save-profile-button">
-    Save Changes
-</button>
-    <!-- Logout -->
-    <button type="button" id="logout-button">Logout</button>
-    
+        <!-- UPI QR CODE -->
+
+        <section class="profile-card">
+
+            <h3>My Payment QR</h3>
+
+            <div class="qr-layout">
+
+                <div id="upi-qr">
+                    <span class="muted">Your QR will appear here.</span>
+                </div>
+
+                <div class="qr-info">
+                    <h4>Receive payments easily</h4>
+
+                    <p>
+                        Save your UPI ID to generate a QR code.
+                        Others can scan it using a compatible UPI
+                        payment app.
+                    </p>
+
+                    <p id="qr-status" role="status" aria-live="polite">
+                        Add your UPI ID to get started.
+                    </p>
+
+                    <button
+                        type="button"
+                        id="download-qr-button"
+                        class="secondary-button"
+                        disabled
+                    >
+                        Download QR
+                    </button>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- PAYMENT REMINDERS -->
+
+        <section class="profile-card">
+
+            <h3>Payment Reminders</h3>
+
+            <label class="reminder-option" for="payment-reminder">
+                <input
+                    type="checkbox"
+                    id="payment-reminder"
+                    name="payment-reminder"
+                >
+
+                <span>
+                    <strong>Enable 48-hour reminders</strong>
+                    <br>
+                    <span class="muted">
+                        Enable reminders for outstanding payments.
+                        Your preference is saved with your profile.
+                    </span>
+                </span>
+            </label>
+
+            <p id="reminder-status" role="status" aria-live="polite"></p>
+
+            <p class="muted">
+                Automatic delivery requires a notification system
+                and a scheduler; enabling this setting alone does
+                not send notifications.
+            </p>
+
+        </section>
+
+    </main>
+
+    <!-- QRCode library must load before profile.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script src="data.js"></script>
+    <script src="profile.js"></script>
+
 </body>
-<script src="data.js"></script>
-<script src="profile.js"></script>
-
-
 </html>
-

@@ -1245,46 +1245,69 @@ form.addEventListener(
         // ADD NEW EXPENSE
         // =================================================
 
+       
         const expense = {
-
-            id:
-                Date.now(),
-
-            groupId:
-                groupId,
-
-            expenseName:
-                expenseName,
-
-            amount:
-                amount,
-
-            paidBy:
-                paidBy,
-
-            date:
-                date,
-
-            category:
-                category,
-
-            people:
-                people,
-
-            splitMethod:
-                splitMethod.value,
-
-            shares:
-                shares,
-
-            notes:
-                notes,
-
-            receipt:
-                receipt
-
+            id: Date.now(),
+            groupId: groupId,
+            expenseName: expenseName,
+            amount: amount,
+            paidBy: paidBy,
+            date: date,
+            category: category,
+            people: people,
+            splitMethod: splitMethod.value,
+            shares: shares,
+            notes: notes,
+            receipt: receipt
         };
 
+        try {
+            // Send the expense to Flask
+            const response = await fetch(
+                "http://127.0.0.1:5000/api/expenses",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(expense)
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Failed to save expense."
+                );
+            }
+
+            // Use the ID assigned by SQLite
+            expense.id = result.id;
+
+            // Keep the existing frontend data in sync
+            const expenses = SmartSplit.expenses();
+
+            expenses.push(expense);
+
+            SmartSplit.saveExpenses(expenses);
+
+            SmartSplit.refreshGroupTotal(groupId);
+
+            SmartSplit.selectGroup(groupId);
+
+            alert("Expense saved successfully!");
+
+            window.location.href = "group-details.html";
+
+        } catch (error) {
+            console.error("Expense save failed:", error);
+
+            alert(
+                "Could not save the expense to the backend.\n" +
+                error.message
+            );
+        }
 
         const expenses =
             SmartSplit.expenses();

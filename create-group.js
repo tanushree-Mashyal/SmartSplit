@@ -118,12 +118,12 @@ createGroupForm.addEventListener("submit", async function (event) {
     );
 
 
+    
     // ===============================
-    // OPTIONAL FLASK BACKEND
+    // SAVE GROUP TO FLASK BACKEND
     // ===============================
 
     try {
-
         const response = await fetch(
             "http://127.0.0.1:5000/api/groups",
             {
@@ -133,26 +133,45 @@ createGroupForm.addEventListener("submit", async function (event) {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify(newGroup)
+                body: JSON.stringify({
+                    name: groupName,
+                    members: members
+                })
             }
         );
 
-        if (response.ok) {
-
-            console.log(
-                "Group also sent to Flask backend."
-            );
-
+        if (!response.ok) {
+            throw new Error("Could not save group to Flask");
         }
 
+        const data = await response.json();
+
+// Update the local group with the database ID
+const savedGroups =
+    JSON.parse(localStorage.getItem("groups")) || [];
+
+const savedGroup = savedGroups.find(
+    group => group.name === groupName
+);
+
+if (savedGroup) {
+    savedGroup.id = data.id;
+
+    localStorage.setItem(
+        "groups",
+        JSON.stringify(savedGroups)
+    );
+}
+
+console.log("Group saved in database:", data);
+
     } catch (error) {
+        console.error("Flask error:", error);
 
-        console.log(
-            "Flask unavailable. Using localStorage for demo."
+        alert(
+            "Group saved locally, but could not be saved to the database."
         );
-
     }
-
 
     // ===============================
     // SUCCESS

@@ -1,4 +1,5 @@
-// =================================================
+
+ // =================================================
 // SmartSplit - Group Details
 // =================================================
 
@@ -7,45 +8,14 @@
 // ELEMENTS
 // =================================================
 
-const groupName =
-    document.getElementById(
-        "groupName"
-    );
-
-const groupMemberCount =
-    document.getElementById(
-        "groupMemberCount"
-    );
-
-const memberList =
-    document.getElementById(
-        "memberList"
-    );
-
-const paidList =
-    document.getElementById(
-        "paidList"
-    );
-
-const oweList =
-    document.getElementById(
-        "oweList"
-    );
-
-const settlementStatus =
-    document.getElementById(
-        "settlementStatus"
-    );
-
-const settleButton =
-    document.getElementById(
-        "settleButton"
-    );
-
-const addExpenseButton =
-    document.getElementById(
-        "addExpenseButton"
-    );
+const groupName = document.getElementById("groupName");
+const groupMemberCount = document.getElementById("groupMemberCount");
+const memberList = document.getElementById("memberList");
+const paidList = document.getElementById("paidList");
+const oweList = document.getElementById("oweList");
+const settlementStatus = document.getElementById("settlementStatus");
+const settleButton = document.getElementById("settleButton");
+const addExpenseButton = document.getElementById("addExpenseButton");
 
 
 // =================================================
@@ -53,15 +23,9 @@ const addExpenseButton =
 // =================================================
 
 function getYourName() {
+    const profile = SmartSplit.profile();
 
-    const profile =
-        SmartSplit.profile();
-
-    return (
-        profile.name ||
-        "Tanushree"
-    ).trim();
-
+    return (profile.name || "Tanushree").trim();
 }
 
 
@@ -70,50 +34,24 @@ function getYourName() {
 // =================================================
 
 function openReceipt(receipt) {
-
     if (!receipt || !receipt.data) {
-
-        alert(
-            "Receipt is not available."
-        );
-
+        alert("Receipt is not available.");
         return;
-
     }
 
-
-    const newWindow =
-        window.open(
-            "",
-            "_blank"
-        );
-
+    const newWindow = window.open("", "_blank");
 
     if (!newWindow) {
-
-        alert(
-            "Please allow pop-ups to view the receipt."
-        );
-
+        alert("Please allow pop-ups to view the receipt.");
         return;
-
     }
 
-
-    newWindow.document.write(
-        `
+    newWindow.document.write(`
         <!DOCTYPE html>
-
         <html>
-
         <head>
-
-            <title>
-                ${receipt.name || "Receipt"}
-            </title>
-
+            <title>${receipt.name || "Receipt"}</title>
             <style>
-
                 body {
                     margin: 0;
                     padding: 20px;
@@ -134,43 +72,81 @@ function openReceipt(receipt) {
                     height: 90vh;
                     border: none;
                 }
-
             </style>
-
         </head>
-
         <body>
-
-            <h2>
-                ${receipt.name || "Receipt"}
-            </h2>
+            <h2>${receipt.name || "Receipt"}</h2>
 
             ${
                 receipt.type === "application/pdf"
-
-                ?
-
-                `<iframe
-                    src="${receipt.data}">
-                </iframe>`
-
-                :
-
-                `<img
-                    src="${receipt.data}"
-                    alt="Receipt">
-                `
+                    ? `<iframe src="${receipt.data}"></iframe>`
+                    : `<img src="${receipt.data}" alt="Receipt">`
             }
-
         </body>
-
         </html>
-        `
-    );
-
+    `);
 
     newWindow.document.close();
+}
 
+
+// =================================================
+// LOAD EXPENSES FROM FLASK BACKEND
+// =================================================
+
+async function loadExpensesFromBackend() {
+    try {
+        const response = await fetch(
+            "http://127.0.0.1:5000/api/expenses"
+        );
+
+        if (!response.ok) {
+            throw new Error("Failed to load expenses.");
+        }
+
+        const backendExpenses = await response.json();
+        const localExpenses = SmartSplit.expenses();
+
+        // Keep local-only expenses and update backend records.
+        const localOnlyExpenses = localExpenses.filter(
+            function(localExpense) {
+                return !backendExpenses.some(
+                    function(backendExpense) {
+                        return (
+                            String(backendExpense.id) ===
+                                String(localExpense.id) &&
+                            String(backendExpense.groupId) ===
+                                String(localExpense.groupId)
+                        );
+                    }
+                );
+            }
+        );
+
+        const mergedExpenses = [
+            ...localOnlyExpenses,
+            ...backendExpenses
+        ];
+
+        SmartSplit.saveExpenses(mergedExpenses);
+
+        renderSmartSplit();
+
+        console.log(
+            "Expenses loaded from backend:",
+            backendExpenses
+        );
+
+    } catch (error) {
+        console.error(
+            "Failed to load backend expenses:",
+            error
+        );
+
+        // Keep the existing local data visible if
+        // the backend is unavailable.
+        renderSmartSplit();
+    }
 }
 
 
@@ -179,91 +155,47 @@ function openReceipt(receipt) {
 // =================================================
 
 function renderSmartSplit() {
+    const group = SmartSplit.selectedGroup();
 
-    const group =
-        SmartSplit.selectedGroup();
-
-
-    // =================================================
     // NO GROUP SELECTED
-    // =================================================
-
     if (!group) {
-
-        groupName.textContent =
-            "No group selected";
-
-
-        groupMemberCount.textContent =
-            "";
-
-
-        memberList.innerHTML =
-            "<li>No group selected.</li>";
-
-
-        paidList.innerHTML =
-            "<p>No expenses yet.</p>";
-
-
-        oweList.innerHTML =
-            "<p>No outstanding balances.</p>";
-
-
-        settlementStatus.textContent =
-            "Nothing to settle yet.";
-
-
-        settleButton.disabled =
-            true;
-
-
+        groupName.textContent = "No group selected";
+        groupMemberCount.textContent = "";
+        memberList.innerHTML = "<li>No group selected.</li>";
+        paidList.innerHTML = "<p>No expenses yet.</p>";
+        oweList.innerHTML = "<p>No outstanding balances.</p>";
+        settlementStatus.textContent = "Nothing to settle yet.";
+        settleButton.disabled = true;
         return;
-
     }
 
+    settleButton.disabled = false;
 
-    settleButton.disabled =
-        false;
-
-
-    // =================================================
     // GROUP INFORMATION
-    // =================================================
+    groupName.textContent = group.name;
 
-    groupName.textContent =
-        group.name;
-
-
-    const members =
-        group.memberNames || [];
-
+    const members = group.memberNames || [];
 
     groupMemberCount.textContent =
-        `${members.length} member${
-            members.length === 1
-                ? ""
-                : "s"
-        }`;
+        `${members.length} member${members.length === 1 ? "" : "s"}`;
 
-
-    // =================================================
     // MEMBER LIST
-    // =================================================
-
-    memberList.innerHTML =
-        "";
-
+    memberList.innerHTML = "";
 
     if (!members.length) {
-
-        memberList.innerHTML =
-            "<li>No members added yet.</li>";
-
+        memberList.innerHTML = "<li>No members added yet.</li>";
+    } else {
+        members.forEach(function(member) {
+            const li = document.createElement("li");
+            li.textContent = member;
+            memberList.appendChild(li);
+        });
     }
 
-    else {
+    // GROUP EXPENSES
+    const expenses = SmartSplit.getGroupExpenses(group.id);
 
+<<<<<<< Updated upstream
         members.forEach(
             function(member) {
 
@@ -298,438 +230,221 @@ function renderSmartSplit() {
 
 
     // =================================================
-    // PAID LIST
+    // DEBUG - TEMPORARY
     // =================================================
 
-    paidList.innerHTML =
-        "";
+    console.log("GROUP:", group);
+    console.log("ALL EXPENSES:", SmartSplit.expenses());
+    console.log("GROUP EXPENSES:", expenses);
+    console.log("SELECTED GROUP:", SmartSplit.selectedGroupId());
 
+
+    // =================================================
+=======
+>>>>>>> Stashed changes
+    // PAID LIST
+    paidList.innerHTML = "";
 
     if (!expenses.length) {
+        paidList.innerHTML = "<p>No expenses yet.</p>";
+    } else {
+        expenses.forEach(function(expense) {
+            const wrapper = document.createElement("div");
+            wrapper.style.position = "relative";
 
-        paidList.innerHTML =
-            "<p>No expenses yet.</p>";
+            // EXPENSE TEXT
+            const p = document.createElement("p");
 
-    }
+            p.textContent =
+                `${expense.expenseName || "Expense"}: ` +
+                `${expense.paidBy} paid ` +
+                `${SmartSplit.money(expense.amount)}`;
 
-    else {
+            wrapper.appendChild(p);
 
-        expenses.forEach(
-            function(expense) {
+            // EDIT EXPENSE
+            const editButton = document.createElement("button");
 
-                const wrapper =
-                    document.createElement(
-                        "div"
-                    );
+            editButton.type = "button";
+            editButton.textContent = "Edit";
 
-
-                wrapper.style.position =
-                    "relative";
-
-
-                // =================================================
-                // EXPENSE TEXT
-                // =================================================
-
-                const p =
-                    document.createElement(
-                        "p"
-                    );
-
-
-                p.textContent =
-                    `${expense.expenseName || "Expense"}: ` +
-                    `${expense.paidBy} paid ` +
-                    `${SmartSplit.money(
-                        expense.amount
-                    )}`;
-
-
-                wrapper.appendChild(
-                    p
+            editButton.addEventListener("click", function() {
+                localStorage.setItem(
+                    "editingExpenseId",
+                    String(expense.id)
                 );
 
+                SmartSplit.selectGroup(group.id);
+                window.location.href = "add-expense.html";
+            });
 
-                // =================================================
-                // EDIT EXPENSE
-                // =================================================
+            wrapper.appendChild(editButton);
 
-                const editButton =
-                    document.createElement(
-                        "button"
+            // DELETE EXPENSE
+            const deleteButton = document.createElement("button");
+
+            deleteButton.type = "button";
+            deleteButton.textContent = "Delete";
+
+            deleteButton.addEventListener(
+                "click",
+                async function() {
+                    const confirmed = confirm(
+                        `Delete "${expense.expenseName || "this expense"}"?\n\n` +
+                        "This expense will be permanently removed."
                     );
 
-
-                editButton.type =
-                    "button";
-
-
-                editButton.textContent =
-                    "Edit";
-
-
-                editButton.addEventListener(
-                    "click",
-                    function() {
-
-                        localStorage.setItem(
-                            "editingExpenseId",
-                            String(
-                                expense.id
-                            )
-                        );
-
-
-                        SmartSplit.selectGroup(
-                            group.id
-                        );
-
-
-                        window.location.href =
-                            "add-expense.html";
-
+                    if (!confirmed) {
+                        return;
                     }
-                );
 
+                    try {
+                        // Delete from Flask first.
+                        const response = await fetch(
+                            `http://127.0.0.1:5000/api/expenses/${expense.id}`,
+                            {
+                                method: "DELETE"
+                            }
+                        );
 
-                wrapper.appendChild(
-                    editButton
-                );
+                        const result = await response.json();
 
-
-                // =================================================
-                // DELETE EXPENSE
-                // =================================================
-
-                const deleteButton =
-                    document.createElement(
-                        "button"
-                    );
-
-
-                deleteButton.type =
-                    "button";
-
-
-                deleteButton.textContent =
-                    "Delete";
-
-
-                deleteButton.addEventListener(
-                    "click",
-                    function() {
-
-                        const confirmed =
-                            confirm(
-                                `Delete "${
-                                    expense.expenseName ||
-                                    "this expense"
-                                }"?\n\n` +
-                                `This expense will be permanently removed.`
+                        if (!response.ok) {
+                            throw new Error(
+                                result.error || "Failed to delete expense."
                             );
-
-
-                        if (!confirmed) {
-
-                            return;
-
                         }
 
-
+                        // Remove the same expense from localStorage.
                         const updatedExpenses =
-                            SmartSplit.expenses()
-                                .filter(
-                                    function(
-                                        existingExpense
-                                    ) {
-
-                                        return String(
-                                            existingExpense.id
-                                        ) !== String(
-                                            expense.id
-                                        );
-
-                                    }
-                                );
-
-
-                        SmartSplit.saveExpenses(
-                            updatedExpenses
-                        );
-
-
-                        SmartSplit.refreshGroupTotal(
-                            group.id
-                        );
-
-
-                        renderSmartSplit();
-
-                    }
-                );
-
-
-                wrapper.appendChild(
-                    deleteButton
-                );
-
-
-                // =================================================
-                // VIEW RECEIPT
-                // =================================================
-
-                if (
-                    expense.receipt &&
-                    expense.receipt.data
-                ) {
-
-                    const receiptButton =
-                        document.createElement(
-                            "button"
-                        );
-
-
-                    receiptButton.type =
-                        "button";
-
-
-                    receiptButton.textContent =
-                        "View Receipt";
-
-
-                    receiptButton.addEventListener(
-                        "click",
-                        function() {
-
-                            openReceipt(
-                                expense.receipt
+                            SmartSplit.expenses().filter(
+                                function(existingExpense) {
+                                    return (
+                                        String(existingExpense.id) !==
+                                        String(expense.id)
+                                    );
+                                }
                             );
 
-                        }
-                    );
+                        SmartSplit.saveExpenses(updatedExpenses);
 
+                        // Recalculate the local group total.
+                        SmartSplit.refreshGroupTotal(group.id);
 
-                    wrapper.appendChild(
-                        receiptButton
-                    );
+                        // Reload current backend data and redraw.
+                        await loadExpensesFromBackend();
 
-                }
+                        alert("Expense deleted successfully!");
 
-
-                paidList.appendChild(
-                    wrapper
-                );
-
-            }
-        );
-
-    }
-
-
-    // =================================================
-    // WHO OWES WHOM
-    // =================================================
-    //
-    // IMPORTANT:
-    // We calculate debts from EACH EXPENSE separately.
-    //
-    // Example:
-    //
-    // Dinner = ₹2500
-    // Shravani paid ₹2500
-    // 5 people involved
-    // Each share = ₹500
-    //
-    // Tanushree owes Shravani ₹500
-    //
-    // We do NOT cancel this against another expense.
-    //
-    // =================================================
-
-    oweList.innerHTML =
-        "";
-
-
-    const yourName =
-        getYourName();
-
-
-    let outstanding =
-        false;
-
-
-    // =================================================
-    // PROCESS EVERY EXPENSE
-    // =================================================
-
-    expenses.forEach(
-        function(expense) {
-
-            const people =
-                expense.people || [];
-
-
-            const shares =
-                expense.shares || {};
-
-
-            const paidBy =
-                expense.paidBy;
-
-
-            if (
-                !paidBy ||
-                people.length === 0
-            ) {
-
-                return;
-
-            }
-
-
-            // ---------------------------------------------
-            // Check every person involved
-            // ---------------------------------------------
-
-            people.forEach(
-                function(person) {
-
-                    // Payer does not owe themselves
-                    if (
-                        person.toLowerCase() ===
-                        paidBy.toLowerCase()
-                    ) {
-
-                        return;
-
-                    }
-
-
-                    const share =
-                        Number(
-                            shares[person] || 0
+                    } catch (error) {
+                        console.error(
+                            "Expense deletion failed:",
+                            error
                         );
 
-
-                    if (
-                        share <= 0.005
-                    ) {
-
-                        return;
-
-                    }
-
-
-                    outstanding =
-                        true;
-
-
-                    const p =
-                        document.createElement(
-                            "p"
+                        alert(
+                            "Could not delete the expense.\n" +
+                            error.message
                         );
-
-
-                    // -----------------------------------------
-                    // If YOU owe the payer
-                    // -----------------------------------------
-
-                    if (
-                        person.toLowerCase() ===
-                        yourName.toLowerCase()
-                    ) {
-
-                        p.textContent =
-                            `You owe ${paidBy} ` +
-                            `${SmartSplit.money(
-                                share
-                            )}`;
-
                     }
-
-
-                    // -----------------------------------------
-                    // If another person owes YOU
-                    // -----------------------------------------
-
-                    else if (
-                        paidBy.toLowerCase() ===
-                        yourName.toLowerCase()
-                    ) {
-
-                        p.textContent =
-                            `${person} owes you ` +
-                            `${SmartSplit.money(
-                                share
-                            )}`;
-
-                    }
-
-
-                    // -----------------------------------------
-                    // If neither is YOU
-                    // -----------------------------------------
-
-                    else {
-
-                        p.textContent =
-                            `${person} owes ` +
-                            `${paidBy} ` +
-                            `${SmartSplit.money(
-                                share
-                            )}`;
-
-                    }
-
-
-                    oweList.appendChild(
-                        p
-                    );
-
                 }
             );
 
+            wrapper.appendChild(deleteButton);
+
+            // VIEW RECEIPT
+            if (expense.receipt && expense.receipt.data) {
+                const receiptButton =
+                    document.createElement("button");
+
+                receiptButton.type = "button";
+                receiptButton.textContent = "View Receipt";
+
+                receiptButton.addEventListener("click", function() {
+                    openReceipt(expense.receipt);
+                });
+
+                wrapper.appendChild(receiptButton);
+            }
+
+            paidList.appendChild(wrapper);
+        });
+    }
+
+    // WHO OWES WHOM
+    oweList.innerHTML = "";
+
+    const yourName = getYourName();
+    let outstanding = false;
+
+    // PROCESS EVERY EXPENSE
+    expenses.forEach(function(expense) {
+        const people = expense.people || [];
+        const shares = expense.shares || {};
+        const paidBy = expense.paidBy;
+
+        if (!paidBy || people.length === 0) {
+            return;
         }
-    );
 
+        people.forEach(function(person) {
+            // Payer does not owe themselves.
+            if (
+                person.toLowerCase() === paidBy.toLowerCase()
+            ) {
+                return;
+            }
 
-    // =================================================
+            const share = Number(shares[person] || 0);
+
+            if (share <= 0.005) {
+                return;
+            }
+
+            outstanding = true;
+
+            const p = document.createElement("p");
+
+            // If you owe the payer.
+            if (
+                person.toLowerCase() === yourName.toLowerCase()
+            ) {
+                p.textContent =
+                    `You owe ${paidBy} ${SmartSplit.money(share)}`;
+            }
+
+            // If another person owes you.
+            else if (
+                paidBy.toLowerCase() === yourName.toLowerCase()
+            ) {
+                p.textContent =
+                    `${person} owes you ${SmartSplit.money(share)}`;
+            }
+
+            // If neither person is you.
+            else {
+                p.textContent =
+                    `${person} owes ${paidBy} ${SmartSplit.money(share)}`;
+            }
+
+            oweList.appendChild(p);
+        });
+    });
+
     // NO OUTSTANDING BALANCES
-    // =================================================
-
     if (!outstanding) {
-
-        oweList.innerHTML =
-            "<p>No outstanding balances.</p>";
-
+        oweList.innerHTML = "<p>No outstanding balances.</p>";
     }
 
-
-    // =================================================
     // SETTLEMENT STATUS
-    // =================================================
-
     if (!expenses.length) {
-
-        settlementStatus.textContent =
-            "Nothing to settle yet.";
-
-    }
-
-    else if (!outstanding) {
-
-        settlementStatus.textContent =
-            "All expenses are settled.";
-
-    }
-
-    else {
-
+        settlementStatus.textContent = "Nothing to settle yet.";
+    } else if (!outstanding) {
+        settlementStatus.textContent = "All expenses are settled.";
+    } else {
         settlementStatus.textContent =
             "There are outstanding balances.";
-
     }
-
 }
 
 
@@ -737,80 +452,47 @@ function renderSmartSplit() {
 // ADD EXPENSE BUTTON
 // =================================================
 
-addExpenseButton.addEventListener(
-    "click",
-    function() {
-
-        localStorage.removeItem(
-            "editingExpenseId"
-        );
-
-
-        window.location.href =
-            "add-expense.html";
-
-    }
-);
+addExpenseButton.addEventListener("click", function() {
+    localStorage.removeItem("editingExpenseId");
+    window.location.href = "add-expense.html";
+});
 
 
 // =================================================
 // SETTLE UP BUTTON
 // =================================================
 
-settleButton.addEventListener(
-    "click",
-    function() {
+settleButton.addEventListener("click", function() {
+    const group = SmartSplit.selectedGroup();
 
-        const group =
-            SmartSplit.selectedGroup();
-
-
-        if (!group) {
-
-            alert(
-                "Please select a group first."
-            );
-
-            return;
-
-        }
-
-
-        const expenses =
-            SmartSplit.getGroupExpenses(
-                group.id
-            );
-
-
-        if (!expenses.length) {
-
-            alert(
-                "There are no expenses to settle."
-            );
-
-            return;
-
-        }
-
-
-        window.location.href =
-            "settlements.html";
-
+    if (!group) {
+        alert("Please select a group first.");
+        return;
     }
-);
+
+    const expenses = SmartSplit.getGroupExpenses(group.id);
+
+    if (!expenses.length) {
+        alert("There are no expenses to settle.");
+        return;
+    }
+
+    window.location.href = "settlements.html";
+});
 
 
 // =================================================
 // INITIAL LOAD
 // =================================================
 
-renderSmartSplit();
+loadExpensesFromBackend();
 
 
 // =================================================
 // REFRESH WHEN DATA CHANGES
 // =================================================
 
+<<<<<<< Updated upstream
 window.addEventListener(
     "smartsplit:updated",
     function() {
@@ -819,3 +501,8 @@ window.addEventListener(
 
     }
 );
+=======
+window.addEventListener("smartsplit:updated", function() {
+    renderSmartSplit();
+});
+>>>>>>> Stashed changes
