@@ -1,7 +1,8 @@
 
-/* =================================================
-   SmartSplit - Group Details
-================================================= */
+// =================================================
+// SmartSplit - Group Details
+// =================================================
+
 
 // =================================================
 // ELEMENTS
@@ -52,6 +53,7 @@ function openReceipt(receipt) {
     heading.textContent = title;
 
     const body = newWindow.document.body;
+
     body.innerHTML = "";
     body.style.cssText =
         "margin:0;padding:20px;background:#0f172a;" +
@@ -64,8 +66,7 @@ function openReceipt(receipt) {
 
         frame.src = receipt.data;
         frame.title = "Receipt PDF";
-        frame.style.cssText =
-            "width:95%;height:90vh;border:none;";
+        frame.style.cssText = "width:95%;height:90vh;border:none;";
 
         body.appendChild(frame);
     } else {
@@ -98,8 +99,7 @@ async function loadExpensesFromBackend() {
         const backendExpenses = await response.json();
         const localExpenses = SmartSplit.expenses();
 
-        // Keep local expenses that do not have a matching
-        // backend record. Backend IDs are used for matching.
+        // Preserve local expenses without matching backend records.
         const localOnlyExpenses = localExpenses.filter(
             function(localExpense) {
                 return !backendExpenses.some(
@@ -158,8 +158,10 @@ function renderSmartSplit() {
         memberList.innerHTML = "<li>No group selected.</li>";
         paidList.innerHTML = "<p>No expenses yet.</p>";
         oweList.innerHTML = "<p>No outstanding balances.</p>";
+
         settlementStatus.textContent = "Nothing to settle yet.";
         settleButton.disabled = true;
+
         return;
     }
 
@@ -187,6 +189,7 @@ function renderSmartSplit() {
     } else {
         members.forEach(function(member) {
             const li = document.createElement("li");
+
             li.textContent = member;
             memberList.appendChild(li);
         });
@@ -212,9 +215,11 @@ function renderSmartSplit() {
     } else {
         expenses.forEach(function(expense) {
             const wrapper = document.createElement("div");
+
             wrapper.style.position = "relative";
 
             // EXPENSE INFORMATION
+
             const p = document.createElement("p");
 
             p.textContent =
@@ -225,6 +230,7 @@ function renderSmartSplit() {
             wrapper.appendChild(p);
 
             // EDIT EXPENSE
+
             const editButton = document.createElement("button");
 
             editButton.type = "button";
@@ -244,6 +250,7 @@ function renderSmartSplit() {
             wrapper.appendChild(editButton);
 
             // DELETE EXPENSE
+
             const deleteButton = document.createElement("button");
 
             deleteButton.type = "button";
@@ -263,6 +270,7 @@ function renderSmartSplit() {
 
                     try {
                         // Delete from the backend first.
+
                         const response = await fetch(
                             `http://127.0.0.1:5000/api/expenses/${expense.id}`,
                             {
@@ -280,6 +288,7 @@ function renderSmartSplit() {
                         }
 
                         // Remove the deleted expense locally.
+
                         const updatedExpenses =
                             SmartSplit.expenses().filter(
                                 function(existingExpense) {
@@ -293,9 +302,11 @@ function renderSmartSplit() {
                         SmartSplit.saveExpenses(updatedExpenses);
 
                         // Update the group's local total.
+
                         SmartSplit.refreshGroupTotal(group.id);
 
-                        // Reload the backend data and redraw.
+                        // Reload backend data and redraw.
+
                         await loadExpensesFromBackend();
 
                         alert("Expense deleted successfully!");
@@ -317,6 +328,7 @@ function renderSmartSplit() {
             wrapper.appendChild(deleteButton);
 
             // VIEW RECEIPT
+
             if (expense.receipt && expense.receipt.data) {
                 const receiptButton =
                     document.createElement("button");
@@ -355,9 +367,8 @@ function renderSmartSplit() {
 
         people.forEach(function(person) {
             // The payer does not owe themselves.
-            if (
-                person.toLowerCase() === paidBy.toLowerCase()
-            ) {
+
+            if (person.toLowerCase() === paidBy.toLowerCase()) {
                 return;
             }
 
@@ -372,18 +383,21 @@ function renderSmartSplit() {
             const p = document.createElement("p");
 
             // You owe the payer.
+
             if (person.toLowerCase() === yourName) {
                 p.textContent =
                     `You owe ${paidBy} ${SmartSplit.money(share)}`;
             }
 
             // Someone else owes you.
+
             else if (paidBy.toLowerCase() === yourName) {
                 p.textContent =
                     `${person} owes you ${SmartSplit.money(share)}`;
             }
 
             // Neither person is you.
+
             else {
                 p.textContent =
                     `${person} owes ${paidBy} ${SmartSplit.money(share)}`;
