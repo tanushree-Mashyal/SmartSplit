@@ -1378,11 +1378,43 @@ function displaySettlements() {
 }
 
 
-// ==========================================
-// INITIAL LOAD
-// ==========================================
 
-displaySettlements();
+ // ==========================================
+ // INITIAL LOAD — SYNC WITH BACKEND
+ // ==========================================
+
+ async function loadSettlementsFromBackend() {
+     try {
+         const response = await fetch(
+             "http://127.0.0.1:5000/api/expenses",
+             { credentials: "include" }
+         );
+
+         if (!response.ok) {
+             throw new Error("Could not load backend expenses.");
+         }
+
+         const backendExpenses = await response.json();
+
+         // Use backend expenses as the current source of truth.
+         SmartSplit.saveExpenses(backendExpenses);
+
+         displaySettlements();
+
+     } catch (error) {
+         console.error(
+             "Failed to sync settlement expenses:",
+             error
+         );
+
+         // Do not silently overwrite local data if the backend
+         // is unavailable.
+         displaySettlements();
+     }
+ }
+
+ loadSettlementsFromBackend();
+
 
 
 // ==========================================

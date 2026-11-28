@@ -1,6 +1,11 @@
+"use strict";
+
 // ===============================
 // SmartSplit - Create Group
 // ===============================
+
+const API_BASE = "http://127.0.0.1:5000/api";
+const LOGIN_PAGE = "login.html"; // change to your actual login page
 
 const createGroupForm =
     document.getElementById("createGroupForm");
@@ -18,7 +23,7 @@ const memberInputs =
 
 membersInput.addEventListener("input", function () {
 
-    const count = parseInt(membersInput.value);
+    const count = parseInt(membersInput.value, 10);
 
     memberInputs.innerHTML = "";
 
@@ -51,134 +56,114 @@ membersInput.addEventListener("input", function () {
 // ===============================
 
 createGroupForm.addEventListener("submit", async function (event) {
-
     event.preventDefault();
 
     const groupName =
         document.getElementById("groupName").value.trim();
 
-    const members =
-        parseInt(membersInput.value);
+    const members = parseInt(membersInput.value, 10);
 
     const memberNameInputs =
         document.querySelectorAll(".member-name");
 
-    const memberNames = [];
-
-    memberNameInputs.forEach(function (input) {
-
-        memberNames.push(input.value.trim());
-
+    const memberNames = Array.from(memberNameInputs, function (input) {
+        return input.value.trim();
     });
 
-
-    // ===============================
     // VALIDATION
-    // ===============================
-
-    if (groupName === "" || members < 1) {
-
-        alert("Please enter valid group details.");
-
+    if (
+        groupName === "" ||
+        !Number.isInteger(members) ||
+        members < 1 ||
+        memberNames.length !== members ||
+        memberNames.some(function (name) {
+            return name === "";
+        })
+    ) {
+        alert("Please enter valid group details and all member names.");
         return;
     }
 
+    const submitButton =
+        createGroupForm.querySelector('[type="submit"]');
 
-    // ===============================
-    // CREATE GROUP OBJECT
-    // ===============================
-
-    const newGroup = {
-
-        id: Date.now(),
-
-        name: groupName,
-
-        members: members,
-
-        memberNames: memberNames,
-
-        totalExpenses: 0
-
-    };
-
-
-    // ===============================
-    // SAVE GROUP TO LOCALSTORAGE
-    // ===============================
-
-    let groups =
-        JSON.parse(localStorage.getItem("groups")) || [];
-
-    groups.push(newGroup);
-
-    localStorage.setItem(
-        "groups",
-        JSON.stringify(groups)
-    );
-
-
-    
-    // ===============================
-    // SAVE GROUP TO FLASK BACKEND
-    // ===============================
-
-    try {
-        const response = await fetch(
-            "http://127.0.0.1:5000/api/groups",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    name: groupName,
-                    members: members
-                })
-            }
-        );
-
-        if (!response.ok) {
-            throw new Error("Could not save group to Flask");
-        }
-
-        const data = await response.json();
-
-// Update the local group with the database ID
-const savedGroups =
-    JSON.parse(localStorage.getItem("groups")) || [];
-
-const savedGroup = savedGroups.find(
-    group => group.name === groupName
-);
-
-if (savedGroup) {
-    savedGroup.id = data.id;
-
-    localStorage.setItem(
-        "groups",
-        JSON.stringify(savedGroups)
-    );
-}
-
-console.log("Group saved in database:", data);
-
-    } catch (error) {
-        console.error("Flask error:", error);
-
-        alert(
-            "Group saved locally, but could not be saved to the database."
-        );
+    if (submitButton) {
+        submitButton.disabled = true;
     }
 
-    // ===============================
-    // SUCCESS
-    // ===============================
+    try {
+        // SAVE GROUP TO FLASK + SQLITE FIRST
+        const response = await fetch(`${API_BASE}/groups`, {
+            method: "POST",
+            credentials: "include", // REQUIRED so the session cookie is sent
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                name: groupName,
+                members: members,
+                memberNames: memberNames
+            })
+        });
 
-    alert("Group created successfully!");
+        // Not logged in / session expired
+        if (response.status === 401) {
+            window.location.href = LOGIN_PAGE;
+            return;
+        }
 
-    window.location.href = "group.html";
+        const data = await response.json().catch(function () {
+            return {};
+        });
 
+        if (!response.ok) {
+            throw new Error(
+                data.error || "Could not save group to the database."
+            );
+        }
+
+        // USE THE ID GENERATED BY SQLITE
+        const newGroup = {
+            id: data.id,
+            name: data.name,
+            members: data.members,
+            memberNames: memberNames,
+            totalExpenses: 0
+        };
+
+        // UPDATE LOCAL CACHE AFTER BACKEND SUCCESS
+        let groups = [];
+
+        try {
+            groups = JSON.parse(localStorage.getItem("groups")) || [];
+        } catch (parseError) {
+            groups = [];
+        }
+
+        groups.push(newGroup);
+
+        localStorage.setItem(
+            "groups",
+            JSON.stringify(groups)
+        );
+
+        console.log("Group saved in SQLite:", data);
+
+        alert("Group created successfully!");
+        window.location.href = "group.html";
+
+    } catch (error) {
+        console.error("Could not create group:", error);
+
+        alert(
+            "Could not save the group to the database.\n\n" +
+            error.message +
+            "\n\nPlease check that Flask is running."
+        );
+
+    } finally {
+        if (submitButton) {
+            submitButton.disabled = false;
+        }
+    }
 });

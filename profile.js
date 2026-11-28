@@ -162,7 +162,7 @@ async function loadProfile() {
     showStatus("Loading profile...");
 
     try {
-        const response = await fetch(API_URL);
+        const response = await fetch(API_URL, { credentials: "include" });
 
         if (!response.ok) {
             throw new Error("Server returned status " + response.status);

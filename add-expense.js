@@ -1,1398 +1,687 @@
-// ===============================
-// SmartSplit - Add / Edit Expense
-// ===============================
+"use strict";
 
+// =====================================================
+// SMARTSPLIT - ADD / EDIT EXPENSE
+// Backend: Flask + SQLite
+// =====================================================
 
-const form =
-    document.getElementById("expense-form");
+const API_BASE = "http://127.0.0.1:5000/api";
+const LOGIN_PAGE = "login.html"; // change to your actual login page
 
-const groupSelect =
-    document.getElementById("group-select");
+const form = document.getElementById("expense-form");
+const groupSelect = document.getElementById("group-select");
+const paidBySelect = document.getElementById("paid-by");
+const peopleContainer = document.getElementById("people-container");
+const submitExpenseButton = document.getElementById("submitExpenseButton");
+const pageSubtitle = document.getElementById("pageSubtitle");
 
-const paidBySelect =
-    document.getElementById("paid-by");
+const amountInput = document.getElementById("amount");
+const expenseNameInput = document.getElementById("expense-name");
+const dateInput = document.getElementById("date");
+const categoryInput = document.getElementById("category");
+const notesInput = document.getElementById("notes");
+const receiptInput = document.getElementById("receipt");
+const unequalInputs = document.getElementById("unequal-inputs");
+const splitResult = document.getElementById("split-result");
 
-const peopleContainer =
-    document.getElementById("people-container");
-
-const submitExpenseButton =
-    document.getElementById(
-        "submitExpenseButton"
-    );
-
-const pageSubtitle =
-    document.getElementById(
-        "pageSubtitle"
-    );
-
-
-// =================================================
-// EDIT MODE
-// =================================================
-
-const editingExpenseId =
-    localStorage.getItem(
-        "editingExpenseId"
-    );
+const editingExpenseId = localStorage.getItem("editingExpenseId");
 
 let editingExpense = null;
+let savingExpense = false;
 
 
-if (editingExpenseId) {
+// =====================================================
+// API HELPER
+// Sends the session cookie and handles 401 (not logged in)
+// =====================================================
 
-    editingExpense =
-        SmartSplit.expenses().find(
-            function(expense) {
-
-                return String(expense.id) ===
-                       String(editingExpenseId);
-
-            }
-        );
-
-}
-
-
-// =================================================
-// LOAD GROUPS
-// =================================================
-
-function populateGroups() {
-
-    const groups =
-        SmartSplit.groups();
-
-
-    groupSelect.innerHTML =
-        '<option value="">Select group</option>';
-
-
-    groups.forEach(
-        function(group) {
-
-            const option =
-                document.createElement(
-                    "option"
-                );
-
-            option.value =
-                group.id;
-
-            option.textContent =
-                group.name;
-
-            groupSelect.appendChild(
-                option
-            );
-
+async function apiRequest(path, options = {}) {
+    const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        credentials: "include", // REQUIRED so the session cookie is sent
+        headers: {
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...(options.headers || {})
         }
-    );
+    });
 
+    if (response.status === 401) {
+        const authError = new Error("Login required");
+        authError.isAuthError = true;
+        window.location.href = LOGIN_PAGE;
+        throw authError;
+    }
 
-    // ---------------------------------------------
-    // EDIT MODE
-    // ---------------------------------------------
+    const data = await response.json().catch(() => ({}));
 
-    if (editingExpense) {
-
-        groupSelect.value =
-            editingExpense.groupId;
-
-        loadGroupMembers(
-            true
+    if (!response.ok) {
+        throw new Error(
+            data.error || `Request failed (${response.status}).`
         );
-
-        return;
     }
 
-
-    // ---------------------------------------------
-    // NORMAL ADD MODE
-    // ---------------------------------------------
-
-    const selectedGroup =
-        SmartSplit.selectedGroupId();
-
-
-    if (selectedGroup) {
-
-        groupSelect.value =
-            selectedGroup;
-
-        loadGroupMembers();
-
-    }
-
+    return data;
 }
 
 
-// =================================================
-// LOAD MEMBERS OF SELECTED GROUP
-// =================================================
+// =====================================================
+// NORMALIZE BACKEND DATA
+// =====================================================
 
-function loadGroupMembers(
-    isEditing = false
-) {
+function normalizeGroup(group) {
+    let memberNames = group.member_names ?? group.memberNames ?? [];
 
-    const groupId =
-        groupSelect.value;
+    if (!Array.isArray(memberNames)) {
+        memberNames = [];
+    }
 
+    return {
+        id: group.id,
+        name: group.name,
+        members: Number(group.members) || memberNames.length,
+        memberNames: memberNames,
+        totalExpenses: Number(
+            group.total_expenses ?? group.totalExpenses ?? 0
+        )
+    };
+}
+
+
+function normalizeExpense(expense) {
+    return {
+        id: expense.id,
+        groupId: expense.groupId ?? expense.group_id,
+        expenseName: expense.expenseName ?? expense.expense_name,
+        amount: Number(expense.amount) || 0,
+        paidBy: expense.paidBy ?? expense.paid_by,
+        date: expense.date,
+        category: expense.category || "",
+        people: Array.isArray(expense.people) ? expense.people : [],
+        splitMethod: expense.splitMethod ?? expense.split_method,
+        shares: expense.shares || {},
+        notes: expense.notes || "",
+        receipt: expense.receipt ?? null
+    };
+}
+
+
+// =====================================================
+// LOAD DATA FROM FLASK
+// =====================================================
+
+async function loadBackendData() {
+    const [backendGroups, backendExpenses] = await Promise.all([
+        apiRequest("/groups"),
+        apiRequest("/expenses")
+    ]);
+
+    if (!Array.isArray(backendGroups) || !Array.isArray(backendExpenses)) {
+        throw new Error("The backend returned an invalid data format.");
+    }
+
+    const groups = backendGroups.map(normalizeGroup);
+    const expenses = backendExpenses.map(normalizeExpense);
+
+    // Keep the existing SmartSplit data layer in sync.
+    SmartSplit.saveGroups(groups);
+    SmartSplit.saveExpenses(expenses);
+
+    return { groups, expenses };
+}
+
+
+// =====================================================
+// POPULATE GROUP DROPDOWN
+// =====================================================
+
+function populateGroups(groups) {
+    groupSelect.innerHTML = "";
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select group";
+    groupSelect.appendChild(placeholder);
+
+    groups.forEach(function (group) {
+        const option = document.createElement("option");
+
+        option.value = String(group.id);
+        option.textContent = group.name;
+
+        groupSelect.appendChild(option);
+    });
+}
+
+
+// =====================================================
+// LOAD MEMBERS FOR THE SELECTED GROUP
+// =====================================================
+
+function loadGroupMembers() {
+    const groupId = groupSelect.value;
 
     paidBySelect.innerHTML =
         '<option value="">Select person</option>';
 
-
-    peopleContainer.innerHTML =
-        "";
-
-
-    document.getElementById(
-        "unequal-inputs"
-    ).innerHTML = "";
-
+    peopleContainer.innerHTML = "";
+    unequalInputs.innerHTML = "";
+    splitResult.textContent = "";
 
     if (!groupId) {
-
-        peopleContainer.innerHTML =
-            "<p>Select a group first.</p>";
-
+        peopleContainer.textContent = "Select a group first.";
         return;
-
     }
 
-
-    const groups =
-        SmartSplit.groups();
-
-
-    const group =
-        groups.find(
-            function(g) {
-
-                return String(g.id) ===
-                       String(groupId);
-
-            }
-        );
-
+    const group = SmartSplit.groups().find(function (item) {
+        return String(item.id) === String(groupId);
+    });
 
     if (!group) {
-
-        peopleContainer.innerHTML =
-            "<p>Group not found.</p>";
-
+        peopleContainer.textContent = "Group not found.";
         return;
-
     }
 
-
-    const members =
-        group.memberNames || [];
-
+    const members = group.memberNames || [];
 
     if (members.length === 0) {
-
-        peopleContainer.innerHTML =
-            "<p>This group has no members.</p>";
-
+        peopleContainer.textContent =
+            "This group has no member names saved. Check the group data in SQLite.";
         return;
-
     }
 
+    members.forEach(function (member, index) {
+        const paidOption = document.createElement("option");
+        paidOption.value = member;
+        paidOption.textContent = member;
+        paidBySelect.appendChild(paidOption);
 
-    // =================================================
-    // PAID BY
-    // =================================================
+        const wrapper = document.createElement("div");
+        const checkbox = document.createElement("input");
+        const label = document.createElement("label");
 
-    members.forEach(
-        function(member) {
+        checkbox.type = "checkbox";
+        checkbox.id = `person-${index}`;
+        checkbox.name = "people";
+        checkbox.value = member;
 
-            const option =
-                document.createElement(
-                    "option"
-                );
+        label.htmlFor = checkbox.id;
+        label.textContent = member;
 
-            option.value =
-                member;
+        checkbox.addEventListener("change", function () {
+            if (document.getElementById("equal").checked) {
+                calculateEqualSplit();
+            }
 
-            option.textContent =
-                member;
+            if (document.getElementById("unequal").checked) {
+                createUnequalInputs();
+            }
+        });
 
-            paidBySelect.appendChild(
-                option
-            );
-
-        }
-    );
-
-
-    // =================================================
-    // PEOPLE INVOLVED
-    // =================================================
-
-    members.forEach(
-        function(member, index) {
-
-            const wrapper =
-                document.createElement(
-                    "div"
-                );
-
-
-            const checkbox =
-                document.createElement(
-                    "input"
-                );
-
-
-            checkbox.type =
-                "checkbox";
-
-            checkbox.id =
-                "person-" + index;
-
-            checkbox.name =
-                "people";
-
-            checkbox.value =
-                member;
-
-
-            const label =
-                document.createElement(
-                    "label"
-                );
-
-
-            label.htmlFor =
-                "person-" + index;
-
-            label.textContent =
-                member;
-
-
-            wrapper.appendChild(
-                checkbox
-            );
-
-            wrapper.appendChild(
-                label
-            );
-
-            peopleContainer.appendChild(
-                wrapper
-            );
-
-
-            checkbox.addEventListener(
-                "change",
-                function() {
-
-                    if (
-                        document.getElementById(
-                            "equal"
-                        ).checked
-                    ) {
-
-                        calculateEqualSplit();
-
-                    }
-
-
-                    if (
-                        document.getElementById(
-                            "unequal"
-                        ).checked
-                    ) {
-
-                        createUnequalInputs();
-
-                    }
-
-                }
-            );
-
-        }
-    );
-
-
-    // =================================================
-    // FILL EDIT DATA
-    // =================================================
-
-    if (
-        isEditing &&
-        editingExpense
-    ) {
-
-        paidBySelect.value =
-            editingExpense.paidBy;
-
-
-        const selectedPeople =
-            editingExpense.people || [];
-
-
-        document
-            .querySelectorAll(
-                'input[name="people"]'
-            )
-            .forEach(
-                function(checkbox) {
-
-                    checkbox.checked =
-                        selectedPeople.some(
-                            function(person) {
-
-                                return person
-                                    .toLowerCase() ===
-                                    checkbox.value
-                                        .toLowerCase();
-
-                            }
-                        );
-
-                }
-            );
-
-
-        if (
-            editingExpense.splitMethod ===
-            "equal"
-        ) {
-
-            document.getElementById(
-                "equal"
-            ).checked = true;
-
-            calculateEqualSplit();
-
-        }
-
-
-        if (
-            editingExpense.splitMethod ===
-            "unequal"
-        ) {
-
-            document.getElementById(
-                "unequal"
-            ).checked = true;
-
-            createUnequalInputs();
-
-        }
-
-    }
-
+        wrapper.appendChild(checkbox);
+        wrapper.appendChild(label);
+        peopleContainer.appendChild(wrapper);
+    });
 }
 
 
-// =================================================
-// GROUP CHANGE
-// =================================================
-
-groupSelect.addEventListener(
-    "change",
-    function() {
-
-        SmartSplit.selectGroup(
-            groupSelect.value
-        );
-
-        loadGroupMembers();
-
-    }
-);
-
-
-// =================================================
-// GET PEOPLE
-// =================================================
+// =====================================================
+// SELECTED PEOPLE
+// =====================================================
 
 function getPeople() {
-
-    return [
-        ...document.querySelectorAll(
-            'input[name="people"]:checked'
-        )
-    ].map(
-        function(input) {
-
-            return input.value;
-
-        }
-    );
-
+    return Array.from(
+        document.querySelectorAll('input[name="people"]:checked')
+    ).map(function (input) {
+        return input.value;
+    });
 }
 
 
-// =================================================
+// =====================================================
 // EQUAL SPLIT
-// =================================================
+// =====================================================
 
 function calculateEqualSplit() {
+    const amount = Number(amountInput.value);
+    const people = getPeople();
 
-    const amount =
-        Number(
-            document.getElementById(
-                "amount"
-            ).value
-        );
+    if (amount > 0 && people.length > 0) {
+        const share = amount / people.length;
 
-
-    const people =
-        getPeople();
-
-
-    const result =
-        document.getElementById(
-            "split-result"
-        );
-
-
-    if (
-        document.getElementById(
-            "equal"
-        ).checked &&
-        amount > 0 &&
-        people.length
-    ) {
-
-        result.textContent =
-            `Each person pays: ${SmartSplit.money(
-                amount / people.length
-            )}`;
-
-    }
-
-    else {
-
-        result.textContent =
+        splitResult.textContent =
+            `Each person pays: ${SmartSplit.money(share)}`;
+    } else {
+        splitResult.textContent =
             "Select people and enter an amount.";
-
     }
-
 }
 
 
-// =================================================
-// UNEQUAL SPLIT
-// =================================================
+// =====================================================
+// UNEQUAL SPLIT INPUTS
+// =====================================================
 
 function createUnequalInputs() {
+    unequalInputs.innerHTML = "";
 
-    const container =
-        document.getElementById(
-            "unequal-inputs"
-        );
+    const people = getPeople();
 
+    people.forEach(function (person) {
+        const label = document.createElement("label");
+        label.textContent =
+            `${person}: ${SmartSplit.currencySymbol()} `;
 
-    container.innerHTML =
-        "";
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.step = "0.01";
+        input.required = true;
+        input.className = "unequal-amount";
+        input.dataset.person = person;
 
-
-    const people =
-        getPeople();
-
-
-    people.forEach(
-        function(person) {
-
-            const label =
-                document.createElement(
-                    "label"
-                );
-
-
-            label.textContent =
-                `${person}: ${SmartSplit.currencySymbol()} `;
-
-
-            const input =
-                document.createElement(
-                    "input"
-                );
-
-
-            input.type =
-                "number";
-
-            input.min =
-                "0";
-
-            input.step =
-                "0.01";
-
-            input.className =
-                "unequal-amount";
-
-            input.dataset.person =
-                person;
-
-
-            // -----------------------------------------
-            // If editing, load previous share
-            // -----------------------------------------
-
-            if (editingExpense) {
-
-                const shares =
-                    editingExpense.shares ||
-                    {};
-
-                const storedPerson =
-                    Object.keys(shares)
-                        .find(
-                            function(name) {
-
-                                return name
-                                    .toLowerCase() ===
-                                    person
-                                        .toLowerCase();
-
-                            }
-                        );
-
-
-                if (storedPerson) {
-
-                    input.value =
-                        shares[
-                            storedPerson
-                        ];
-
+        // Restore previous shares when displaying an existing expense.
+        if (editingExpense && editingExpense.shares) {
+            const storedName = Object.keys(editingExpense.shares).find(
+                function (name) {
+                    return name.toLowerCase() === person.toLowerCase();
                 }
+            );
 
+            if (storedName) {
+                input.value = editingExpense.shares[storedName];
             }
-
-
-            input.addEventListener(
-                "input",
-                calculateUnequalTotal
-            );
-
-
-            container.appendChild(
-                label
-            );
-
-            container.appendChild(
-                input
-            );
-
-            container.appendChild(
-                document.createElement(
-                    "br"
-                )
-            );
-
-            container.appendChild(
-                document.createElement(
-                    "br"
-                )
-            );
-
         }
-    );
 
+        input.addEventListener("input", calculateUnequalTotal);
+
+        unequalInputs.appendChild(label);
+        unequalInputs.appendChild(input);
+        unequalInputs.appendChild(document.createElement("br"));
+        unequalInputs.appendChild(document.createElement("br"));
+    });
 
     calculateUnequalTotal();
-
 }
 
-
-// =================================================
-// UNEQUAL TOTAL
-// =================================================
 
 function calculateUnequalTotal() {
+    const amount = Number(amountInput.value);
 
-    const amount =
-        Number(
-            document.getElementById(
-                "amount"
-            ).value
-        );
+    const inputs = document.querySelectorAll(".unequal-amount");
 
+    const total = Array.from(inputs).reduce(function (sum, input) {
+        return sum + Number(input.value || 0);
+    }, 0);
 
-    const inputs =
-        document.querySelectorAll(
-            ".unequal-amount"
-        );
-
-
-    let total =
-        0;
-
-
-    inputs.forEach(
-        function(input) {
-
-            total +=
-                Number(
-                    input.value || 0
-                );
-
-        }
-    );
-
-
-    const result =
-        document.getElementById(
-            "split-result"
-        );
-
-
-    result.textContent =
+    splitResult.textContent =
         `Total: ${SmartSplit.money(total)} / ${SmartSplit.money(amount)}`;
 
-
-    if (
-        Math.abs(
-            total - amount
-        ) <= 0.005 &&
-        amount > 0
-    ) {
-
-        result.textContent +=
-            " ✓ Split is valid";
-
+    if (amount > 0 && Math.abs(total - amount) < 0.005) {
+        splitResult.textContent += " - Split is valid";
     }
-
 }
 
 
-// =================================================
-// AMOUNT CHANGE
-// =================================================
+// =====================================================
+// SPLIT METHOD EVENTS
+// =====================================================
 
-document.getElementById(
-    "amount"
-).addEventListener(
-    "input",
-    function() {
+document.getElementById("equal").addEventListener("change", function () {
+    unequalInputs.innerHTML = "";
+    calculateEqualSplit();
+});
 
-        if (
-            document.getElementById(
-                "equal"
-            ).checked
-        ) {
+document.getElementById("unequal").addEventListener("change", function () {
+    splitResult.textContent = "";
+    createUnequalInputs();
+});
 
-            calculateEqualSplit();
-
-        }
-
-
-        if (
-            document.getElementById(
-                "unequal"
-            ).checked
-        ) {
-
-            calculateUnequalTotal();
-
-        }
-
-    }
-);
-
-
-// =================================================
-// EQUAL SELECTED
-// =================================================
-
-document.getElementById(
-    "equal"
-).addEventListener(
-    "change",
-    function() {
-
-        document.getElementById(
-            "unequal-inputs"
-        ).innerHTML = "";
-
-
+amountInput.addEventListener("input", function () {
+    if (document.getElementById("equal").checked) {
         calculateEqualSplit();
-
     }
-);
 
-
-// =================================================
-// UNEQUAL SELECTED
-// =================================================
-
-document.getElementById(
-    "unequal"
-).addEventListener(
-    "change",
-    function() {
-
-        document.getElementById(
-            "split-result"
-        ).textContent = "";
-
-
-        createUnequalInputs();
-
+    if (document.getElementById("unequal").checked) {
+        calculateUnequalTotal();
     }
-);
+});
+
+groupSelect.addEventListener("change", function () {
+    SmartSplit.selectGroup(groupSelect.value);
+    loadGroupMembers();
+});
 
 
-// =================================================
+// =====================================================
 // READ RECEIPT
-// =================================================
+// =====================================================
 
 function readReceipt(file) {
+    return new Promise(function (resolve, reject) {
+        if (!file) {
+            resolve(null);
+            return;
+        }
 
-    return new Promise(
-        function(resolve, reject) {
+        if (file.size > 2 * 1024 * 1024) {
+            reject(new Error("Receipt must be smaller than 2 MB."));
+            return;
+        }
 
-            if (!file) {
+        const reader = new FileReader();
 
-                resolve(null);
+        reader.onload = function () {
+            resolve({
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                data: reader.result
+            });
+        };
 
-                return;
+        reader.onerror = function () {
+            reject(new Error("Could not read receipt."));
+        };
 
-            }
-
-
-            // Maximum 2 MB
-            if (
-                file.size >
-                2 * 1024 * 1024
-            ) {
-
-                reject(
-                    new Error(
-                        "Receipt must be smaller than 2 MB."
-                    )
-                );
-
-                return;
-
-            }
-
-
-            const reader =
-                new FileReader();
+        reader.readAsDataURL(file);
+    });
+}
 
 
-            reader.onload =
-                function() {
+// =====================================================
+// FILL EDIT FORM
+// =====================================================
 
-                    resolve({
+function fillEditForm(expense) {
+    expenseNameInput.value = expense.expenseName || "";
+    amountInput.value = expense.amount || "";
+    dateInput.value = expense.date || "";
+    categoryInput.value = expense.category || "";
+    notesInput.value = expense.notes || "";
 
-                        name:
-                            file.name,
+    groupSelect.value = String(expense.groupId);
+    loadGroupMembers();
 
-                        type:
-                            file.type,
+    paidBySelect.value = expense.paidBy || "";
 
-                        size:
-                            file.size,
-
-                        data:
-                            reader.result
-
-                    });
-
-                };
-
-
-            reader.onerror =
-                function() {
-
-                    reject(
-                        new Error(
-                            "Could not read receipt."
-                        )
-                    );
-
-                };
-
-
-            reader.readAsDataURL(
-                file
-            );
-
+    document.querySelectorAll('input[name="people"]').forEach(
+        function (checkbox) {
+            checkbox.checked = expense.people.some(function (person) {
+                return person.toLowerCase() ===
+                    checkbox.value.toLowerCase();
+            });
         }
     );
 
+    if (expense.splitMethod === "equal") {
+        document.getElementById("equal").checked = true;
+        calculateEqualSplit();
+    } else if (expense.splitMethod === "unequal") {
+        document.getElementById("unequal").checked = true;
+        createUnequalInputs();
+    }
+
+    submitExpenseButton.textContent = "Save Changes";
+    pageSubtitle.textContent = "Edit Expense";
 }
 
 
-// =================================================
-// FORM SUBMISSION
-// =================================================
+// =====================================================
+// SUBMIT EXPENSE
+// =====================================================
 
-form.addEventListener(
-    "submit",
-    async function(event) {
+form.addEventListener("submit", async function (event) {
+    event.preventDefault();
 
-        event.preventDefault();
+    if (savingExpense) {
+        return;
+    }
 
+    const groupId = groupSelect.value;
+    const expenseName = expenseNameInput.value.trim();
+    const amount = Number(amountInput.value);
+    const paidBy = paidBySelect.value;
+    const date = dateInput.value;
+    const category = categoryInput.value;
+    const notes = notesInput.value.trim();
+    const people = getPeople();
 
-        // ---------------------------------------------
-        // BASIC VALUES
-        // ---------------------------------------------
+    const splitMethod = document.querySelector(
+        'input[name="split-method"]:checked'
+    );
 
-        const groupId =
-            groupSelect.value;
+    if (!groupId) {
+        alert("Please select a group.");
+        return;
+    }
 
+    if (!expenseName || !Number.isFinite(amount) || amount <= 0) {
+        alert("Enter a valid expense name and amount.");
+        return;
+    }
 
-        const expenseName =
-            document.getElementById(
-                "expense-name"
-            ).value.trim();
+    if (!paidBy || !date || !splitMethod) {
+        alert("Please complete the required fields.");
+        return;
+    }
 
+    if (people.length === 0) {
+        alert("Select at least one person involved.");
+        return;
+    }
 
-        const amount =
-            Number(
-                document.getElementById(
-                    "amount"
-                ).value
-            );
+    if (!people.some(function (person) {
+        return person.toLowerCase() === paidBy.toLowerCase();
+    })) {
+        alert("The person who paid must be included in People Involved.");
+        return;
+    }
 
+    const shares = {};
 
-        const paidBy =
-            paidBySelect.value;
+    if (splitMethod.value === "equal") {
+        // Round shares to cents and distribute any remainder.
+        const totalCents = Math.round(amount * 100);
+        const baseCents = Math.floor(totalCents / people.length);
+        const remainder = totalCents % people.length;
 
+        people.forEach(function (person, index) {
+            shares[person] =
+                (baseCents + (index < remainder ? 1 : 0)) / 100;
+        });
+    } else {
+        const inputs = Array.from(
+            document.querySelectorAll(".unequal-amount")
+        );
 
-        const date =
-            document.getElementById(
-                "date"
-            ).value;
-
-
-        const category =
-            document.getElementById(
-                "category"
-            ).value;
-
-
-        const notes =
-            document.getElementById(
-                "notes"
-            ).value.trim();
-
-
-        const people =
-            getPeople();
-
-
-        const splitMethod =
-            document.querySelector(
-                'input[name="split-method"]:checked'
-            );
-
-
-        // ---------------------------------------------
-        // VALIDATION
-        // ---------------------------------------------
-
-        if (!groupId) {
-
-            alert(
-                "Please select a group."
-            );
-
+        if (inputs.length !== people.length) {
+            alert("Recheck the unequal split amounts.");
             return;
-
         }
 
+        let totalCents = 0;
 
-        if (
-            !expenseName ||
-            amount <= 0
-        ) {
-
-            alert(
-                "Enter a valid expense name and amount."
-            );
-
-            return;
-
-        }
-
-
-        if (!paidBy) {
-
-            alert(
-                "Please select who paid."
-            );
-
-            return;
-
-        }
-
-
-        if (!date) {
-
-            alert(
-                "Please select a date."
-            );
-
-            return;
-
-        }
-
-
-        if (!people.length) {
-
-            alert(
-                "Please select at least one person involved."
-            );
-
-            return;
-
-        }
-
-
-        if (!splitMethod) {
-
-            alert(
-                "Please select a split method."
-            );
-
-            return;
-
-        }
-
-
-        if (
-            !people.some(
-                function(person) {
-
-                    return person.toLowerCase() ===
-                           paidBy.toLowerCase();
-
-                }
-            )
-        ) {
-
-            alert(
-                "The person who paid must be included in People Involved."
-            );
-
-            return;
-
-        }
-
-
-        // ---------------------------------------------
-        // CALCULATE SHARES
-        // ---------------------------------------------
-
-        const shares =
-            {};
-
-
-        if (
-            splitMethod.value ===
-            "equal"
-        ) {
-
-            const share =
-                amount /
-                people.length;
-
-
-            people.forEach(
-                function(person) {
-
-                    shares[person] =
-                        share;
-
-                }
-            );
-
-        }
-
-
-        if (
-            splitMethod.value ===
-            "unequal"
-        ) {
-
-            const inputs =
-                document.querySelectorAll(
-                    ".unequal-amount"
-                );
-
-
-            let total =
-                0;
-
-
-            inputs.forEach(
-                function(input) {
-
-                    const value =
-                        Number(
-                            input.value || 0
-                        );
-
-
-                    shares[
-                        input.dataset.person
-                    ] =
-                        value;
-
-
-                    total +=
-                        value;
-
-                }
-            );
-
-
-            if (
-                Math.abs(
-                    total - amount
-                ) >
-                0.005
-            ) {
-
-                alert(
-                    "The unequal split amounts must equal the total expense."
-                );
-
+        for (const input of inputs) {
+            if (input.value.trim() === "") {
+                alert(`Enter the share for ${input.dataset.person}.`);
                 return;
-
             }
 
+            const value = Number(input.value);
+
+            if (!Number.isFinite(value) || value < 0) {
+                alert("Shares must be valid non-negative amounts.");
+                return;
+            }
+
+            const cents = Math.round(value * 100);
+            shares[input.dataset.person] = cents / 100;
+            totalCents += cents;
         }
 
-
-        // ---------------------------------------------
-        // RECEIPT
-        // ---------------------------------------------
-
-        const receiptInput =
-            document.getElementById(
-                "receipt"
-            );
-
-
-        let receipt =
-            null;
-
-
-        try {
-
-            if (
-                receiptInput.files &&
-                receiptInput.files.length > 0
-            ) {
-
-                receipt =
-                    await readReceipt(
-                        receiptInput.files[0]
-                    );
-
-            }
-
-            else if (
-                editingExpense &&
-                editingExpense.receipt
-            ) {
-
-                // Keep old receipt if no new
-                // receipt was selected.
-                receipt =
-                    editingExpense.receipt;
-
-            }
-
-        }
-
-        catch (error) {
-
-            alert(
-                error.message
-            );
-
+        if (totalCents !== Math.round(amount * 100)) {
+            alert("The unequal shares must equal the total expense.");
             return;
-
         }
+    }
 
+    let receipt = editingExpense ? editingExpense.receipt : null;
 
-        // =================================================
-        // EDIT EXISTING EXPENSE
-        // =================================================
+    try {
+        if (receiptInput.files && receiptInput.files.length > 0) {
+            receipt = await readReceipt(receiptInput.files[0]);
+        }
+    } catch (error) {
+        alert(error.message);
+        return;
+    }
 
-        if (editingExpense) {
+    // NOTE: The Flask app does not yet have an update-expense API,
+    // so saving always creates a new expense (POST).
 
-            const expenses =
-                SmartSplit.expenses();
+    const expense = {
+        groupId: Number(groupId),
+        expenseName: expenseName,
+        amount: amount,
+        paidBy: paidBy,
+        date: date,
+        category: category,
+        people: people,
+        splitMethod: splitMethod.value,
+        shares: shares,
+        notes: notes,
+        receipt: receipt
+    };
 
+    savingExpense = true;
+    submitExpenseButton.disabled = true;
 
-            const index =
-                expenses.findIndex(
-                    function(existingExpense) {
+    try {
+        // Save to SQLite first.
+        const result = await apiRequest("/expenses", {
+            method: "POST",
+            body: JSON.stringify(expense)
+        });
 
-                        return String(
-                            existingExpense.id
-                        ) === String(
-                            editingExpense.id
-                        );
+        // Use the ID assigned by SQLite.
+        expense.id = result.id;
 
+        // Update local data once, only after backend success.
+        const expenses = SmartSplit.expenses();
+        expenses.push(expense);
+        SmartSplit.saveExpenses(expenses);
+
+        SmartSplit.selectGroup(String(groupId));
+
+        // Use the canonical total calculated by Flask.
+        const groups = SmartSplit.groups();
+        const group = groups.find(function (item) {
+            return String(item.id) === String(groupId);
+        });
+
+        if (group) {
+            const refreshedGroups = groups.map(function (item) {
+                return String(item.id) === String(groupId)
+                    ? {
+                        ...item,
+                        totalExpenses: Number(
+                            result.total_expenses ?? item.totalExpenses ?? 0
+                        )
                     }
-                );
+                    : item;
+            });
 
-
-            if (index === -1) {
-
-                alert(
-                    "The expense could not be found."
-                );
-
-
-                localStorage.removeItem(
-                    "editingExpenseId"
-                );
-
-
-                window.location.href =
-                    "group-details.html";
-
-
-                return;
-
-            }
-
-
-            // Keep original expense object
-            // and update only editable fields.
-
-            expenses[index] = {
-
-                ...expenses[index],
-
-                groupId:
-                    groupId,
-
-                expenseName:
-                    expenseName,
-
-                amount:
-                    amount,
-
-                paidBy:
-                    paidBy,
-
-                date:
-                    date,
-
-                category:
-                    category,
-
-                people:
-                    people,
-
-                splitMethod:
-                    splitMethod.value,
-
-                shares:
-                    shares,
-
-                notes:
-                    notes,
-
-                receipt:
-                    receipt
-
-            };
-
-
-            SmartSplit.saveExpenses(
-                expenses
-            );
-
-
-            SmartSplit.refreshGroupTotal(
-                groupId
-            );
-
-
-            SmartSplit.selectGroup(
-                groupId
-            );
-
-
-            localStorage.removeItem(
-                "editingExpenseId"
-            );
-
-
-            alert(
-                "Expense updated successfully!"
-            );
-
-
-            window.location.href =
-                "group-details.html";
-
-
-            return;
-
+            SmartSplit.saveGroups(refreshedGroups);
         }
 
+        // Reload backend data so the browser reflects SQLite.
+        const latestExpenses = await apiRequest("/expenses");
+        SmartSplit.saveExpenses(latestExpenses.map(normalizeExpense));
 
-        // =================================================
-        // ADD NEW EXPENSE
-        // =================================================
+        localStorage.removeItem("editingExpenseId");
 
-       
-        const expense = {
-            id: Date.now(),
-            groupId: groupId,
-            expenseName: expenseName,
-            amount: amount,
-            paidBy: paidBy,
-            date: date,
-            category: category,
-            people: people,
-            splitMethod: splitMethod.value,
-            shares: shares,
-            notes: notes,
-            receipt: receipt
-        };
+        alert("Expense saved successfully!");
+        window.location.href = "group-details.html";
 
-        try {
-            // Send the expense to Flask
-            const response = await fetch(
-                "http://127.0.0.1:5000/api/expenses",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify(expense)
-                }
-            );
+    } catch (error) {
+        if (error.isAuthError) return; // already redirecting to login
 
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Failed to save expense."
-                );
-            }
-
-            // Use the ID assigned by SQLite
-            expense.id = result.id;
-
-            // Keep the existing frontend data in sync
-            const expenses = SmartSplit.expenses();
-
-            expenses.push(expense);
-
-            SmartSplit.saveExpenses(expenses);
-
-            SmartSplit.refreshGroupTotal(groupId);
-
-            SmartSplit.selectGroup(groupId);
-
-            alert("Expense saved successfully!");
-
-            window.location.href = "group-details.html";
-
-        } catch (error) {
-            console.error("Expense save failed:", error);
-
-            alert(
-                "Could not save the expense to the backend.\n" +
-                error.message
-            );
-        }
-
-        const expenses =
-            SmartSplit.expenses();
-
-
-        expenses.push(
-            expense
-        );
-
-
-        SmartSplit.saveExpenses(
-            expenses
-        );
-
-
-        SmartSplit.refreshGroupTotal(
-            groupId
-        );
-
-
-        SmartSplit.selectGroup(
-            groupId
-        );
-
+        console.error("Expense save failed:", error);
 
         alert(
-            "Expense added successfully!"
+            "Could not complete the expense operation.\n\n" +
+            error.message
         );
-
-
-        window.location.href =
-            "group-details.html";
-
+    } finally {
+        savingExpense = false;
+        submitExpenseButton.disabled = false;
     }
-);
+});
 
 
-// =================================================
-// INITIAL LOAD
-// =================================================
+// =====================================================
+// INITIALIZE PAGE
+// =====================================================
 
-populateGroups();
+async function initializeExpensePage() {
+    submitExpenseButton.disabled = true;
 
+    try {
+        const { groups, expenses } = await loadBackendData();
 
-// =================================================
-// FILL BASIC EDIT DETAILS
-// =================================================
+        populateGroups(groups);
 
-if (editingExpense) {
+        if (groups.length === 0) {
+            peopleContainer.textContent =
+                "No groups found. Create a group first.";
+            return;
+        }
 
-    document.getElementById(
-        "expense-name"
-    ).value =
-        editingExpense.expenseName || "";
+        if (editingExpenseId) {
+            editingExpense = expenses.find(function (expense) {
+                return String(expense.id) === String(editingExpenseId);
+            });
 
+            if (!editingExpense) {
+                localStorage.removeItem("editingExpenseId");
+                alert("This expense was not found in the backend.");
+                window.location.href = "group-details.html";
+                return;
+            }
 
-    document.getElementById(
-        "amount"
-    ).value =
-        editingExpense.amount || "";
+            fillEditForm(editingExpense);
+        } else {
+            const selectedGroupId = SmartSplit.selectedGroupId();
 
+            if (selectedGroupId) {
+                const matchingGroup = groups.find(function (group) {
+                    return String(group.id) === String(selectedGroupId);
+                });
 
-    document.getElementById(
-        "date"
-    ).value =
-        editingExpense.date || "";
+                if (matchingGroup) {
+                    groupSelect.value = String(matchingGroup.id);
+                    loadGroupMembers();
+                }
+            }
+        }
 
+        console.log("Expense page initialized from Flask.");
+    } catch (error) {
+        if (error.isAuthError) return; // already redirecting to login
 
-    document.getElementById(
-        "category"
-    ).value =
-        editingExpense.category || "";
+        console.error("Could not initialize expense page:", error);
 
+        peopleContainer.textContent =
+            "Could not load groups or expenses from Flask. " +
+            "Check that the backend is running.";
 
-    document.getElementById(
-        "notes"
-    ).value =
-        editingExpense.notes || "";
-
-
-    submitExpenseButton.textContent =
-        "Save Changes";
-
-
-    pageSubtitle.textContent =
-        "Edit Expense";
-
+        alert(
+            "Could not load SmartSplit data from the backend.\n\n" +
+            error.message
+        );
+    } finally {
+        submitExpenseButton.disabled = false;
+    }
 }
+
+initializeExpensePage();

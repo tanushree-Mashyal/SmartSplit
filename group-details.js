@@ -87,41 +87,32 @@ function openReceipt(receipt) {
 // =================================================
 
 async function loadExpensesFromBackend() {
+
     try {
         const response = await fetch(
-            "http://127.0.0.1:5000/api/expenses"
+            "http://127.0.0.1:5000/api/expenses",
+            { credentials: "include" }
         );
 
         if (!response.ok) {
-            throw new Error("Failed to load expenses.");
+            throw new Error(
+                "Failed to load expenses from backend."
+            );
         }
 
         const backendExpenses = await response.json();
-        const localExpenses = SmartSplit.expenses();
 
-        // Preserve local expenses without matching backend records.
-        const localOnlyExpenses = localExpenses.filter(
-            function(localExpense) {
-                return !backendExpenses.some(
-                    function(backendExpense) {
-                        return (
-                            String(backendExpense.id) ===
-                                String(localExpense.id) &&
-                            String(backendExpense.groupId) ===
-                                String(localExpense.groupId)
-                        );
-                    }
-                );
-            }
-        );
+        // Backend is the source of truth for expenses.
+        SmartSplit.saveExpenses(backendExpenses);
 
-        const mergedExpenses = [
-            ...localOnlyExpenses,
-            ...backendExpenses
-        ];
+        // Recalculate the selected group's total.
+        const group = SmartSplit.selectedGroup();
 
-        SmartSplit.saveExpenses(mergedExpenses);
+        if (group) {
+            SmartSplit.refreshGroupTotal(group.id);
+        }
 
+        // Refresh the Group Details page.
         renderSmartSplit();
 
         console.log(
@@ -130,15 +121,17 @@ async function loadExpensesFromBackend() {
         );
 
     } catch (error) {
+
         console.error(
             "Failed to load backend expenses:",
             error
         );
 
-        // Continue displaying local data if Flask is unavailable.
+        // Keep the page usable if Flask is unavailable.
         renderSmartSplit();
     }
 }
+
 
 
 // =================================================

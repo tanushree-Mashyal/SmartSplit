@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartSplit - Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>SmartSplit</h1>
+        <p id="formTitle">Login to your account</p>
+    </header>
+
+    <main>
+        <section>
+            <div>
+                <label for="email">Email</label><br>
+                <input type="email" id="email" placeholder="you@example.com">
+            </div>
+            <br>
+            <div>
+                <label for="password">Password (min 10 characters)</label><br>
+                <input type="password" id="password">
+            </div>
+            <br>
+            <button id="submitBtn" type="button">Login</button>
+            <p id="message" style="color: red;"></p>
+            <p>
+                <span id="toggleText">New here?</span>
+                <a href="#" id="toggleLink">Create an account</a>
+            </p>
+        </section>
+    </main>
+
+    <script src="api.js"></script>
+    <script src="login.js"></script>
+</body>
+</html>

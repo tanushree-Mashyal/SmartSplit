@@ -7,3 +7,5 @@ env/
 backend/smartsplit.db
 .env
 *.db
+*.sqlite
+*.sqlite3
