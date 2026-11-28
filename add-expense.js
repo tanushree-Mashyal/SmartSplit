@@ -5,7 +5,7 @@
 // Backend: Flask + SQLite
 // =====================================================
 
-const API_BASE = "http://127.0.0.1:5000/api";
+const API_BASE = SMARTSPLIT_API;
 const LOGIN_PAGE = "login.html"; // change to your actual login page
 
 const form = document.getElementById("expense-form");

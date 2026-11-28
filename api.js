@@ -1,5 +1,8 @@
 // api.js - shared helper for all backend calls
-const SMARTSPLIT_API = "http://127.0.0.1:5000/api";
+const SMARTSPLIT_API =
+    ["localhost", "127.0.0.1"].includes(window.location.hostname)
+        ? "http://127.0.0.1:5000/api"
+        : "https://YOUR-BACKEND-URL/api";
 
 async function api(path, options = {}) {
     const response = await fetch(SMARTSPLIT_API + path, {

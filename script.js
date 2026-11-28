@@ -89,7 +89,7 @@ async function loadExpensesFromBackend() {
 
     try {
         const response = await fetch(
-            "http://127.0.0.1:5000/api/expenses",
+            SMARTSPLIT_API + "/expenses",
             { credentials: "include" }
         );
 
@@ -264,7 +264,7 @@ function renderSmartSplit() {
                         // Delete from the backend first.
 
                         const response = await fetch(
-                            `http://127.0.0.1:5000/api/expenses/${expense.id}`,
+                           `${SMARTSPLIT_API}/expenses/${expense.id}`,
                             {
                                 method: "DELETE",
                                 credentials: "include"

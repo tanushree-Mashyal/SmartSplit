@@ -97,7 +97,7 @@ function renderSmartSplit() {
             try {
                 // Delete from Flask and SQLite first
                 const response = await fetch(
-                    `http://127.0.0.1:5000/api/groups/${encodeURIComponent(group.id)}`,
+                    `${SMARTSPLIT_API}/groups/${encodeURIComponent(group.id)}`,
                     { method: "DELETE", credentials: "include" }
                 );
 
@@ -180,7 +180,7 @@ addGroupButton.addEventListener("click", function () {
 async function loadGroupsFromBackend() {
     try {
         const response = await fetch(
-            "http://127.0.0.1:5000/api/groups",
+            SMARTSPLIT_API + "/groups",
             {
                 method: "GET",
                 credentials: "include"
