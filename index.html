@@ -82,8 +82,14 @@
 
     </main>
 
-    <script src="data.js"></script>
-    <script src="script.js"></script>
+        <script src="data.js"></script>
+    <script>
+        document
+            .getElementById("createGroupButton")
+            .addEventListener("click", function () {
+                window.location.href = "create-group.html";
+            });
+    </script>
 
 </body>
 </html>
