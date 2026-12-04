@@ -536,9 +536,6 @@ form.addEventListener("submit", async function (event) {
         return;
     }
 
-    // NOTE: The Flask app does not yet have an update-expense API,
-    // so saving always creates a new expense (POST).
-
     const expense = {
         groupId: Number(groupId),
         expenseName: expenseName,
@@ -558,16 +555,23 @@ form.addEventListener("submit", async function (event) {
 
     try {
         // Save to SQLite first.
-        const result = await apiRequest("/expenses", {
-            method: "POST",
+        const result = await apiRequest(
+            editingExpense
+                ? `/expenses/${encodeURIComponent(editingExpense.id)}`
+                : "/expenses",
+            {
+            method: editingExpense ? "PUT" : "POST",
             body: JSON.stringify(expense)
-        });
+            }
+        );
 
         // Use the ID assigned by SQLite.
-        expense.id = result.id;
+        expense.id = result.id || editingExpense?.id;
 
         // Update local data once, only after backend success.
-        const expenses = SmartSplit.expenses();
+        const expenses = SmartSplit.expenses().filter(function (existing) {
+            return String(existing.id) !== String(expense.id);
+        });
         expenses.push(expense);
         SmartSplit.saveExpenses(expenses);
 

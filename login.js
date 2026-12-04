@@ -8,8 +8,14 @@ const formTitle = document.getElementById("formTitle");
 const toggleText = document.getElementById("toggleText");
 const toggleLink = document.getElementById("toggleLink");
 
-// If already logged in, skip this page
-api("/auth/me").then(() => { window.location.href = "index.html"; }).catch(() => {});
+const inviteCode = new URLSearchParams(window.location.search).get("invite");
+
+// If already logged in, continue to the invite when one is pending.
+api("/auth/me").then(() => {
+    window.location.href = inviteCode
+        ? `join-group.html?code=${encodeURIComponent(inviteCode)}`
+        : "index.html";
+}).catch(() => {});
 
 toggleLink.addEventListener("click", (e) => {
     e.preventDefault();
@@ -43,11 +49,23 @@ submitBtn.addEventListener("click", async () => {
 
     try {
         const path = mode === "login" ? "/auth/login" : "/auth/register";
-        await api(path, {
+        const authResult = await api(path, {
             method: "POST",
             body: JSON.stringify({ email, password }),
         });
-        window.location.href = "index.html";
+        const previousUserId = localStorage.getItem("smartsplitUserId");
+        const currentUserId = String(authResult.user.id);
+        if (previousUserId && previousUserId !== currentUserId) {
+            localStorage.removeItem("groups");
+            localStorage.removeItem("expenses");
+            localStorage.removeItem("settlements");
+            localStorage.removeItem("selectedGroupId");
+        }
+        localStorage.setItem("smartsplitUserId", currentUserId);
+        localStorage.setItem("smartsplitUserEmail", authResult.user.email);
+        window.location.href = inviteCode
+            ? `join-group.html?code=${encodeURIComponent(inviteCode)}`
+            : "index.html";
     } catch (err) {
         message.textContent = err.message;
     } finally {
@@ -59,3 +77,8 @@ submitBtn.addEventListener("click", async () => {
 passwordInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitBtn.click();
 });
+
+if (sessionStorage.getItem("openRegistration") === "1") {
+    sessionStorage.removeItem("openRegistration");
+    toggleLink.click();
+}

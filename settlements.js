@@ -43,13 +43,7 @@ const MUTE_REMINDER_KEY =
 
 function getYourName() {
 
-    const profile =
-        SmartSplit.profile();
-
-    return (
-        profile.name ||
-        "Tanushree"
-    ).trim();
+    return (localStorage.getItem("smartsplitUserEmail") || SmartSplit.profile().name || "").trim();
 }
 
 
@@ -285,6 +279,9 @@ function calculateSettlementBalances() {
                         expense.groupId
                     ),
 
+                groupId:
+                    expense.groupId,
+
                 date:
                     expense.date || ""
 
@@ -385,6 +382,9 @@ function calculateSettlementBalances() {
                             expense.groupId
                         ),
 
+                    groupId:
+                        expense.groupId,
+
                     date:
                         expense.date || ""
 
@@ -394,6 +394,18 @@ function calculateSettlementBalances() {
 
         }
 
+    });
+
+    SmartSplit.settlements().forEach(function (settlement) {
+        if (settlement.status !== "completed") return;
+        const from = (settlement.fromEmail || "").toLowerCase();
+        const to = (settlement.toEmail || "").toLowerCase();
+        const amount = Number(settlement.amount || 0);
+        if (to === yourNameLower) {
+            balances[from] = (balances[from] || 0) + amount;
+        } else if (from === yourNameLower) {
+            balances[to] = (balances[to] || 0) - amount;
+        }
     });
 
 
@@ -406,6 +418,66 @@ function calculateSettlementBalances() {
             breakdown
 
     };
+}
+
+
+function makeSettlementAllocations(person, amount, breakdownItems, direction) {
+    const myEmail = getYourName().toLowerCase();
+    const otherEmail = person.toLowerCase();
+    const groupBalances = {};
+
+    breakdownItems.forEach(function (item) {
+        const groupId = String(item.groupId || "");
+        if (!groupId) return;
+        const delta = item.type === "receive" ? Number(item.amount) : -Number(item.amount);
+        groupBalances[groupId] = (groupBalances[groupId] || 0) + delta;
+    });
+
+    SmartSplit.settlements().forEach(function (row) {
+        if (row.status !== "completed") return;
+        const from = (row.fromEmail || "").toLowerCase();
+        const to = (row.toEmail || "").toLowerCase();
+        if (!((from === myEmail && to === otherEmail) || (from === otherEmail && to === myEmail))) return;
+        const groupId = String(row.groupId);
+        const signedAmount = Number(row.amount || 0);
+        groupBalances[groupId] = (groupBalances[groupId] || 0) +
+            (from === myEmail ? signedAmount : -signedAmount);
+    });
+
+    let remainingCents = Math.round(Number(amount) * 100);
+    const directionSign = direction === "receive" ? 1 : -1;
+    const allocations = [];
+    Object.entries(groupBalances).forEach(function ([groupId, balance]) {
+        if (remainingCents <= 0) return;
+        const availableCents = Math.max(0, Math.round(balance * directionSign * 100));
+        const takeCents = Math.min(availableCents, remainingCents);
+        if (takeCents > 0) {
+            allocations.push({ groupId: Number(groupId), amount: takeCents / 100 });
+            remainingCents -= takeCents;
+        }
+    });
+    if (remainingCents > 0) throw new Error("Could not allocate this settlement to its groups.");
+    return allocations;
+}
+
+
+async function recordSettlement(person, amount, breakdownItems, direction, button) {
+    const myEmail = getYourName();
+    if (!myEmail.includes("@") || !person.includes("@")) {
+        throw new Error("Settlement tracking needs both people to be signed in group members.");
+    }
+    const allocations = makeSettlementAllocations(person, amount, breakdownItems, direction);
+    await api("/settlements", {
+        method: "POST",
+        body: JSON.stringify({
+            fromEmail: direction === "receive" ? person : myEmail,
+            toEmail: direction === "receive" ? myEmail : person,
+            allocations
+        })
+    });
+    SmartSplit.saveSettlements(await api("/settlements"));
+    displaySettlements();
+    if (button) button.disabled = false;
 }
 
 
@@ -1003,6 +1075,20 @@ function createYouOweCard(
         }
     );
 
+    const markPaidButton = document.createElement("button");
+    markPaidButton.type = "button";
+    markPaidButton.textContent = "Record payment as settled";
+    markPaidButton.addEventListener("click", async function () {
+        if (!confirm(`Have you paid ${person} ${SmartSplit.money(amount)}?`)) return;
+        markPaidButton.disabled = true;
+        try {
+            await recordSettlement(person, amount, breakdownItems, "pay", markPaidButton);
+        } catch (error) {
+            alert(error.message);
+            markPaidButton.disabled = false;
+        }
+    });
+
 
     paymentBox.appendChild(
         label
@@ -1040,6 +1126,8 @@ function createYouOweCard(
     card.appendChild(
         paymentBox
     );
+
+    card.appendChild(markPaidButton);
 
 
     return card;
@@ -1096,7 +1184,7 @@ function createOthersOweCard(
 
     settleButton.addEventListener(
         "click",
-        function () {
+        async function () {
 
             const confirmed =
                 confirm(
@@ -1109,9 +1197,13 @@ function createOthersOweCard(
             }
 
 
-            alert(
-                "Settlement recording will be connected to the backend later."
-            );
+            settleButton.disabled = true;
+            try {
+                await recordSettlement(person, amount, breakdownItems, "receive", settleButton);
+            } catch (error) {
+                alert(error.message);
+                settleButton.disabled = false;
+            }
 
         }
     );
@@ -1385,19 +1477,16 @@ function displaySettlements() {
 
  async function loadSettlementsFromBackend() {
      try {
-         const response = await fetch(
-             SMARTSPLIT_API + "/expenses",
-             { credentials: "include" }
-         );
-
-         if (!response.ok) {
-             throw new Error("Could not load backend expenses.");
-         }
-
-         const backendExpenses = await response.json();
-
-         // Use backend expenses as the current source of truth.
+         const [backendGroups, backendExpenses, backendSettlements] = await Promise.all([
+             api("/groups"), api("/expenses"), api("/settlements")
+         ]);
+         SmartSplit.saveGroups(backendGroups.map(group => ({
+             id: group.id, name: group.name, members: group.members,
+             memberNames: group.member_names || [], role: group.role,
+             totalExpenses: Number(group.total_expenses || 0)
+         })));
          SmartSplit.saveExpenses(backendExpenses);
+         SmartSplit.saveSettlements(backendSettlements);
 
          displaySettlements();
 

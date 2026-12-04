@@ -25,6 +25,67 @@ const qrStatus = document.getElementById("qr-status");
 const downloadQrButton = document.getElementById("download-qr-button");
 
 const reminderStatus = document.getElementById("reminder-status");
+const groupInviteInput = document.getElementById("group-invite-input");
+const joinGroupButton = document.getElementById("join-group-button");
+const joinGroupStatus = document.getElementById("join-group-status");
+
+function extractInviteCode(value) {
+    const text = value.trim();
+    if (!text) return "";
+    if (!text.includes("/") && !text.includes("?") && !text.includes(":")) {
+        return text.toUpperCase();
+    }
+    try {
+        const url = new URL(text);
+        const code = url.searchParams.get("code");
+        if (code) return code.toUpperCase();
+        const match = url.pathname.match(/\/invite\/([A-Z0-9]+)\/?$/i);
+        return match ? match[1].toUpperCase() : "";
+    } catch (_) {
+        return "";
+    }
+}
+
+if (joinGroupButton) {
+    joinGroupButton.addEventListener("click", async function () {
+        const code = extractInviteCode(groupInviteInput.value);
+        if (!code) {
+            joinGroupStatus.textContent = "Paste a valid group invite link or code.";
+            return;
+        }
+        joinGroupButton.disabled = true;
+        joinGroupStatus.textContent = "Joining group...";
+        try {
+            const invite = await api(`/groups/invite/${encodeURIComponent(code)}`);
+            if (!invite.available) throw new Error("This group is full.");
+            const result = await api(`/groups/invite/${encodeURIComponent(code)}/join`, {
+                method: "POST"
+            });
+            const groups = await api("/groups");
+            SmartSplit.saveGroups(groups.map(group => ({
+                id: group.id,
+                name: group.name,
+                members: group.members,
+                maxMembers: group.max_members,
+                memberNames: group.member_names || [],
+                role: group.role,
+                inviteCode: group.invite_code,
+                totalExpenses: Number(group.total_expenses || 0)
+            })));
+            SmartSplit.selectGroup(result.groupId);
+            joinGroupStatus.textContent = `You joined ${invite.name}.`;
+            groupInviteInput.value = "";
+            const open = document.createElement("a");
+            open.href = "group-details.html";
+            open.textContent = " Open group";
+            joinGroupStatus.appendChild(open);
+        } catch (error) {
+            joinGroupStatus.textContent = error.message;
+        } finally {
+            joinGroupButton.disabled = false;
+        }
+    });
+}
 
 // ===============================
 // PROFILE PHOTO STATE
@@ -170,6 +231,14 @@ async function loadProfile() {
 
         const profile = await response.json();
 
+        SmartSplit.saveProfile({
+            name: profile.name || "",
+            upi: profile.upi || "",
+            currency: profile.currency || "inr",
+            reminder: Boolean(profile.reminder),
+            photo: profile.photo || null
+        });
+
         nameInput.value = profile.name || "";
         upiInput.value = profile.upi || "";
         currencyInput.value = profile.currency || "inr";
@@ -230,6 +299,7 @@ async function saveProfile() {
     try {
         const response = await fetch(API_URL, {
             method: "POST",
+            credentials: "include",
             headers: {
                 "Content-Type": "application/json"
             },
@@ -244,6 +314,13 @@ async function saveProfile() {
 
         // Use the saved values returned by Flask.
         currentPhoto = result.photo || null;
+        SmartSplit.saveProfile({
+            name: result.name || "",
+            upi: result.upi || "",
+            currency: result.currency || "inr",
+            reminder: Boolean(result.reminder),
+            photo: result.photo || null
+        });
 
         updateProfileDisplay();
         generateQRCode();

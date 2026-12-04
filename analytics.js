@@ -7,7 +7,9 @@
 // YOUR NAME
 // =====================================================
 
-const YOUR_NAME = "tanushree";
+function getYourName() {
+    return (localStorage.getItem("smartsplitUserEmail") || SmartSplit.profile().name || "").toLowerCase();
+}
 
 
 // =====================================================
@@ -85,8 +87,7 @@ function displayOverallSpending(expenses) {
         // Amount actually paid by you
         if (
             expense.paidBy &&
-            expense.paidBy.toLowerCase() ===
-            YOUR_NAME.toLowerCase()
+            expense.paidBy.toLowerCase() === getYourName()
         ) {
 
             contribution += amount;
@@ -337,8 +338,7 @@ function displayYourSpending(expenses) {
 
         if (
             expense.paidBy &&
-            expense.paidBy.toLowerCase() ===
-            YOUR_NAME.toLowerCase()
+            expense.paidBy.toLowerCase() === getYourName()
         ) {
 
             total +=
@@ -379,10 +379,36 @@ function renderAnalytics() {
 
 
 // =====================================================
-// INITIAL LOAD
+// INITIAL LOAD FROM SQLITE
 // =====================================================
 
-renderAnalytics();
+async function loadAnalyticsFromBackend() {
+    try {
+        const [backendGroups, backendExpenses] = await Promise.all([
+            api("/groups"),
+            api("/expenses")
+        ]);
+        SmartSplit.saveGroups(backendGroups.map(group => ({
+            id: group.id,
+            name: group.name,
+            members: group.members,
+            memberNames: group.member_names || [],
+            role: group.role,
+            totalExpenses: Number(group.total_expenses || 0)
+        })));
+        SmartSplit.saveExpenses(backendExpenses);
+    } catch (error) {
+        console.error("Could not load analytics data from SQLite:", error);
+        document.querySelector(".analytics-container").prepend(
+            Object.assign(document.createElement("p"), {
+                textContent: "Could not refresh from the database. Showing the last cached data."
+            })
+        );
+    }
+    renderAnalytics();
+}
+
+loadAnalyticsFromBackend();
 
 
 // =====================================================

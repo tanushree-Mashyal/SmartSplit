@@ -1,19 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-
-    <!-- Important for future Android/Capacitor conversion -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>SplitTrack - Dashboard</title>
     <link rel="stylesheet" href="style.css">
+    <style>
+        .dashboard-hero {
+            display: grid;
+            grid-template-columns: minmax(0, 1.5fr) minmax(220px, .8fr);
+            gap: 24px;
+            align-items: center;
+            padding: 32px;
+            border: 1px solid #3b82f6;
+            border-radius: 20px;
+            background: radial-gradient(circle at 90% 10%, #3730a3 0, #1e293b 42%, #172033 100%);
+        }
+        .dashboard-hero h2 { margin-top: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); color: #bfdbfe; }
+        .dashboard-hero p { color: #dbeafe; line-height: 1.6; }
+        .dashboard-hero .primary-button {
+            display: inline-block; margin-top: 8px; padding: 12px 18px; border-radius: 10px;
+            background: #3b82f6; color: #fff; font-weight: 700; text-decoration: none;
+        }
+        .dashboard-hero .primary-button:hover { background: #2563eb; }
+        .dashboard-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .dashboard-actions a {
+            display: block; padding: 18px; min-height: 90px; border: 1px solid #475569;
+            border-radius: 14px; background: #1e293b; color: #e2e8f0; text-decoration: none;
+            font-weight: 700; transition: transform .18s ease, border-color .18s ease;
+        }
+        .dashboard-actions a:hover { transform: translateY(-3px); border-color: #60a5fa; }
+        .dashboard-actions span { display: block; margin-top: 8px; color: #94a3b8; font-size: .9rem; font-weight: 400; }
+        .dashboard-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .dashboard-summary article { padding: 18px; border: 1px solid #334155; border-radius: 14px; background: #172033; }
+        .dashboard-summary h3 { margin: 0 0 10px; color: #93c5fd; }
+        .dashboard-summary p { margin: 0; font-size: 1.3rem; font-weight: 700; }
+        #recentExpenses p { padding: 12px 0; margin: 0; border-bottom: 1px solid #334155; }
+        #dashboardDataStatus { color: #fbbf24; }
+        @media (max-width: 700px) {
+            .dashboard-hero { grid-template-columns: 1fr; padding: 22px; }
+            .dashboard-summary { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
-
 <body>
-
-    <!-- Navigation -->
     <nav>
         <a href="index.html">Dashboard</a>
         <a href="group.html">Groups</a>
@@ -30,66 +60,37 @@
     </header>
 
     <main>
+        <section class="dashboard-hero">
+            <div>
+                <h2>Shared spending, made simple.</h2>
+                <p>Keep group expenses organized, see who owes what, and settle up with less back-and-forth.</p>
+                <a class="primary-button" href="group.html">Manage your groups</a>
+            </div>
+            <div class="dashboard-actions" aria-label="Quick actions">
+                <a href="create-group.html">Create a group<span>Start a shared expense space</span></a>
+                <a href="add-expense.html">Add an expense<span>Record and split a bill</span></a>
+                <a href="settlements.html">Settle up<span>Review balances and payments</span></a>
+                <a href="analytics.html">View analytics<span>See spending trends</span></a>
+            </div>
+        </section>
 
-        <!-- Financial Summary -->
         <section>
             <h2>Your Financial Summary</h2>
-
-            <div>
-                <h3>Total You Owe</h3>
-                <p id="totalOwe">₹0</p>
-            </div>
-
-            <div>
-                <h3>Total Others Owe You</h3>
-                <p id="totalOwed">₹0</p>
-            </div>
-
-            <div>
-                <h3>Net Balance</h3>
-                <p id="netBalance">₹0</p>
+            <p id="dashboardDataStatus" role="status" aria-live="polite"></p>
+            <div class="dashboard-summary">
+                <article><h3>Total You Owe</h3><p id="totalOwe">₹0.00</p></article>
+                <article><h3>Others Owe You</h3><p id="totalOwed">₹0.00</p></article>
+                <article><h3>Net Balance</h3><p id="netBalance">₹0.00</p></article>
             </div>
         </section>
 
-
-        <!-- Your Groups -->
         <section>
-            <h2>Your Groups</h2>
-
-            <div id="dashboardGroupList">
-                <p>No groups yet. Create your first group!</p>
-            </div>
-
+            <h2>Recent Activity</h2>
+            <div id="recentExpenses">Loading recent expenses...</div>
         </section>
-
-
-        <!-- Create Group -->
-        <section>
-            <button type="button" id="createGroupButton">
-                + Create New Group
-            </button>
-        </section>
-
-
-        <!-- Recent Expenses -->
-        <section>
-            <h2>Recent Expenses</h2>
-
-            <div id="recentExpenses">
-                No recent expenses.
-            </div>
-        </section>
-
     </main>
 
-        <script src="data.js"></script>
-    <script>
-        document
-            .getElementById("createGroupButton")
-            .addEventListener("click", function () {
-                window.location.href = "create-group.html";
-            });
-    </script>
-
+    <script src="data.js"></script>
+    <script src="dashboard.js"></script>
 </body>
 </html>

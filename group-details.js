@@ -23,8 +23,10 @@ const addExpenseButton = document.getElementById("addExpenseButton");
 // =================================================
 
 function getYourName() {
+    const accountEmail = localStorage.getItem("smartsplitUserEmail");
+    if (accountEmail) return accountEmail.trim();
     const profile = SmartSplit.profile();
-    return (profile.name || "Tanushree").trim();
+    return (profile.name || "").trim();
 }
 
 
@@ -267,7 +269,8 @@ function renderSmartSplit() {
                         const response = await fetch(
                             `${SMARTSPLIT_API}/expenses/${expense.id}`,
                             {
-                                method: "DELETE"
+                                method: "DELETE",
+                                credentials: "include"
                             }
                         );
 

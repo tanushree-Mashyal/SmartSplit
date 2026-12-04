@@ -33,6 +33,11 @@
     <main>
 
         <section>
+            <h2>Your Saved Groups</h2>
+            <div id="savedGroupList" aria-live="polite">Loading your groups...</div>
+        </section>
+
+        <section>
 
             <form id="createGroupForm">
 
@@ -48,24 +53,34 @@
     >
 
     <label for="members">
-        Number of Members
+        Total Group Members (including you)
     </label>
 
     <input
         type="number"
         id="members"
-        placeholder="Example: 5"
-        min="1"
+        placeholder="Example: 4"
+        min="2"
+        value="4"
         required
     >
 
-    <div id="memberInputs"></div>
+    <p>You will be added as the owner. Share the invite link with the others so they can join after creating an account.</p>
 
     <button type="submit">
         Create Group
     </button>
 
 </form>
+            <section id="inviteResult" hidden>
+                <h2>Group created</h2>
+                <p>Invite code: <strong id="inviteCode"></strong></p>
+                <label for="inviteLink">Invite link</label>
+                <input id="inviteLink" type="url" readonly>
+                <button id="copyInvite" type="button">Copy invite link</button>
+                <button id="shareInvite" type="button">Share invite link</button>
+                <a href="group.html">Go to my groups</a>
+            </section>
         </section>
 
     </main>

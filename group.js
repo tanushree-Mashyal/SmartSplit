@@ -56,6 +56,10 @@ function renderSmartSplit() {
                 View Group
             </button>
 
+            <button type="button" class="invite-group-button">
+                Share Invite
+            </button>
+
             <button type="button" class="delete-group-button">
                 Delete
             </button>
@@ -77,9 +81,34 @@ function renderSmartSplit() {
             window.location.href = "group-details.html";
         });
 
+        const inviteButton = card.querySelector(".invite-group-button");
+        inviteButton.addEventListener("click", async function () {
+            if (!group.inviteCode) {
+                alert("This group does not have an invite link.");
+                return;
+            }
+            const inviteUrl = new URL("join-group.html", window.location.href);
+            inviteUrl.searchParams.set("code", group.inviteCode);
+            const url = inviteUrl.toString();
+            try {
+                if (navigator.share) {
+                    await navigator.share({ title: `${group.name} invite`, text: `Join my SplitTrack group: ${group.name}`, url });
+                } else {
+                    await navigator.clipboard.writeText(url);
+                    alert("Invite link copied. Paste it into WhatsApp or another chat.");
+                }
+            } catch (error) {
+                if (error.name !== "AbortError") alert("Could not share the invite link.");
+            }
+        });
+
         // DELETE GROUP
         const deleteButton =
             card.querySelector(".delete-group-button");
+
+        if (group.role !== "owner") {
+            deleteButton.hidden = true;
+        }
 
         deleteButton.addEventListener("click", async function () {
 
@@ -213,6 +242,9 @@ async function loadGroupsFromBackend() {
                 name: group.name,
                 members: group.members,
                 memberNames: memberNames,
+                role: group.role,
+                inviteCode: group.invite_code,
+                maxMembers: group.max_members,
                 totalExpenses: Number(
                     group.total_expenses ?? 0
                 )
