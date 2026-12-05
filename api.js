@@ -3,18 +3,32 @@ const localFrontend = ["localhost", "127.0.0.1"].includes(window.location.hostna
 const configuredApi = window.SMARTSPLIT_API_URL ||
     (localFrontend ? "http://127.0.0.1:5000/api" : "https://YOUR-BACKEND-URL/api");
 const SMARTSPLIT_API = configuredApi.replace(/\/$/, "");
-const SMARTSPLIT_API_URL = new URL(SMARTSPLIT_API);
+let SMARTSPLIT_API_URL;
+try {
+    SMARTSPLIT_API_URL = new URL(SMARTSPLIT_API);
+} catch (e) {
+    throw new Error("Invalid backend URL. Set SMARTSPLIT_API_URL to your backend's /api address.");
+}
+const backendIsPlaceholder = SMARTSPLIT_API.includes("YOUR-BACKEND-URL");
 const apiUsesLoopback = ["localhost", "127.0.0.1", "::1"].includes(SMARTSPLIT_API_URL.hostname);
 
 async function api(path, options = {}) {
+    if (backendIsPlaceholder) {
+        throw new Error("The backend URL is not configured. Set SMARTSPLIT_API_URL in api.js to your deployed backend's HTTPS /api address.");
+    }
     if (!apiUsesLoopback && SMARTSPLIT_API_URL.protocol !== "https:") {
         throw new Error("The backend must use HTTPS. Set SMARTSPLIT_API_URL to its HTTPS address.");
     }
-    const response = await fetch(SMARTSPLIT_API + path, {
-        credentials: "include",              // sends the login cookie
-        headers: { "Content-Type": "application/json" },
-        ...options,
-    });
+    let response;
+    try {
+        response = await fetch(SMARTSPLIT_API + path, {
+            credentials: "include",              // sends the login cookie
+            headers: { "Content-Type": "application/json" },
+            ...options,
+        });
+    } catch (e) {
+        throw new Error(`Cannot reach the SmartSplit backend at ${SMARTSPLIT_API}. Check that it is running and that its CORS_ALLOWED_ORIGINS includes this website.`);
+    }
 
     let data = {};
     try { data = await response.json(); } catch (e) {}
