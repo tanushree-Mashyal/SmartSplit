@@ -1,7 +1,9 @@
 // api.js - shared helper for all backend calls
 const localFrontend = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+// Production serves the frontend and API from one HTTPS origin, so both phones
+// use the same website and the same backend automatically.
 const configuredApi = window.SMARTSPLIT_API_URL ||
-    (localFrontend ? "http://127.0.0.1:5000/api" : "https://YOUR-BACKEND-URL/api");
+    (localFrontend ? "http://127.0.0.1:5000/api" : `${window.location.origin}/api`);
 const SMARTSPLIT_API = configuredApi.replace(/\/$/, "");
 let SMARTSPLIT_API_URL;
 try {
@@ -9,13 +11,9 @@ try {
 } catch (e) {
     throw new Error("Invalid backend URL. Set SMARTSPLIT_API_URL to your backend's /api address.");
 }
-const backendIsPlaceholder = SMARTSPLIT_API.includes("YOUR-BACKEND-URL");
 const apiUsesLoopback = ["localhost", "127.0.0.1", "::1"].includes(SMARTSPLIT_API_URL.hostname);
 
 async function api(path, options = {}) {
-    if (backendIsPlaceholder) {
-        throw new Error("The backend URL is not configured. Set SMARTSPLIT_API_URL in api.js to your deployed backend's HTTPS /api address.");
-    }
     if (!apiUsesLoopback && SMARTSPLIT_API_URL.protocol !== "https:") {
         throw new Error("The backend must use HTTPS. Set SMARTSPLIT_API_URL to its HTTPS address.");
     }

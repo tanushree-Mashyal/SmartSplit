@@ -1,5 +1,5 @@
 
-from flask import Flask, jsonify, request, session
+from flask import Flask, jsonify, request, session, send_from_directory, abort
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -52,7 +52,9 @@ if os.environ.get("TRUST_PROXY_HEADERS", "false").lower() == "true":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 DEFAULT_ORIGINS = (
-    ["https://tanushree-mashyal.github.io"]
+    [os.environ["FRONTEND_URL"].strip().rstrip("/")]
+    if IS_PRODUCTION and os.environ.get("FRONTEND_URL", "").strip()
+    else []
     if IS_PRODUCTION
     else [
         "http://127.0.0.1:5500",
@@ -103,7 +105,12 @@ def add_security_headers(response):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; connect-src 'self'; form-action 'self'; "
+        "base-uri 'self'; frame-ancestors 'none'",
+    )
     if IS_PRODUCTION and request.is_secure:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
@@ -112,6 +119,7 @@ DATABASE_PATH = os.environ.get(
     "DATABASE_PATH",
     str(Path(__file__).resolve().parent / "smartsplit.db"),
 )
+FRONTEND_DIRECTORY = Path(__file__).resolve().parent.parent
 
 
 # =========================================================
@@ -425,7 +433,19 @@ def is_group_owner(conn, group_id, user_id):
 
 @app.route("/")
 def home():
-    return "SmartSplit Backend is Running!"
+    return send_from_directory(FRONTEND_DIRECTORY, "index.html")
+
+
+@app.route("/<path:filename>")
+def frontend_file(filename):
+    # Serve only the app's public frontend files. In particular, never expose
+    # backend source, environment files, or the SQLite database over HTTP.
+    if Path(filename).name != filename or Path(filename).suffix.lower() not in {".html", ".js", ".css"}:
+        abort(404)
+    file_path = FRONTEND_DIRECTORY / filename
+    if not file_path.is_file():
+        abort(404)
+    return send_from_directory(FRONTEND_DIRECTORY, filename)
 
 
 # =========================================================

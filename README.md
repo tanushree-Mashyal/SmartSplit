@@ -1,96 +1,47 @@
-SmartSplit
+# SmartSplit
 
-SmartSplit is a web-based expense management application that
-helps groups track shared expenses, split bills, manage balances 
-and simplify settlements.
+SmartSplit is a shared expense tracking website. It has account registration and login, private groups, invite links, shared expenses, balances, and settlements. The Flask server serves both the website and its API, so phones use one HTTPS address and group data is stored in the server database rather than only on one phone.
 
-Features
+## Run locally
 
-- Create and manage groups
-- Add group members
-- Add and split expenses
-- Track individual balances
-- Manage settlements
-- Persistent data using LocalStorage
-- Connected pages for managing group expenses
-
-Tech Stack
-
-Frontend: HTML, CSS, JavaScript
-Data Storage: LocalStorage
-Backend: Python, Flask (in development)
-Database: SQLite, SQL (planned)
-Tools: VS Code, Git, GitHub
-
-How It Works
-
-User
-  ↓
-SmartSplit Frontend
-  ↓
-HTML + CSS + JavaScript
-  ↓
-LocalStorage
-
-The project is currently being extended with a Flask backend and will gradually move toward database-backed storage.
-
-Account-based groups
-
-Groups are private to their account members. Create a group with a member limit, then share its invite link or code. Invitees can open the link, create an account or log in, and join while seats are available. Group members can view and manage that group's expenses, and only the owner can delete the group. A person who is not a member cannot access the group's records through the API.
-
-Password reset emails require SMTP settings on the backend. For Gmail, use an App Password rather than your normal Gmail password, then configure `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `FRONTEND_URL`. Keep these values in the server environment; do not put them in frontend JavaScript. `FRONTEND_URL` should be the URL where the static site is hosted.
-
-The Flask app creates the account and membership tables on startup. For an existing database, the optional additive migration also prepares audit and settlement tables and makes a timestamped backup:
+Install Python and the dependencies, then start the server from the project folder:
 
 ```powershell
-python smartsplit_schema_migration.py
-python app.py
+python -m pip install -r backend/requirements.txt
+python backend/app.py
 ```
 
-The migration preserves legacy groups but leaves them unassigned. They will not appear in any account until assigned deliberately. Existing legacy singleton profile settings are preserved; new account profiles are stored separately.
+Open `http://127.0.0.1:5000` in a browser. The local SQLite database is created at `backend/smartsplit.db`.
 
-HTTPS and production security
+## Publish as one website
 
-Local development can use HTTP on `localhost`; loopback traffic is not exposed to the network. A deployed frontend must call the backend over HTTPS. Set the deployed API address in `api.js` as an HTTPS URL (or set `window.SMARTSPLIT_API_URL` before loading it). The frontend rejects remote HTTP API addresses to prevent mixed-content requests.
+Deploy this repository to a Python host that supports Flask/Gunicorn and persistent disk storage. Use this start command:
 
-For the backend host, set `APP_ENV=production`, `SESSION_COOKIE_SECURE=true`, a random `SECRET_KEY` of at least 32 characters, and `CORS_ALLOWED_ORIGINS` to the exact HTTPS website origin(s), comma-separated. The app refuses to start in production with an insecure cookie or development secret and rejects non-HTTPS API requests. Terminate TLS at the hosting provider or a reverse proxy and run Flask behind that HTTPS endpoint; the Flask development server itself does not provide public TLS. If one trusted reverse proxy terminates TLS, set `TRUST_PROXY_HEADERS=true` only when it replaces client-supplied forwarded headers.
+```text
+gunicorn --chdir backend app:app
+```
 
-Development Roadmap
+Configure these server environment variables:
 
-- Flask REST API
-- Frontend–backend integration
-- SQLite database
-- User authentication
-- Multi-user groups
-- UPI / payment integration
-- Deployment
-- Mobile application
+```text
+APP_ENV=production
+SECRET_KEY=<a random secret with at least 32 characters>
+SESSION_COOKIE_SECURE=true
+DATABASE_PATH=<path on the host's persistent disk>/smartsplit.db
+FRONTEND_URL=https://smartsplit.com
+CORS_ALLOWED_ORIGINS=https://smartsplit.com,https://www.smartsplit.com
+```
 
-What I'm Learning
+Attach a persistent disk and point `DATABASE_PATH` to it. Without persistent storage, accounts and expenses can disappear when the host restarts or redeploys. Keep the SQLite file outside the publicly served website files. The host must provide HTTPS; Flask's development server is only for local use.
 
-Through SmartSplit, I am gaining hands-on experience with:
+To use the `smartsplit.com` address, register/own that domain, add it as a custom domain in the hosting provider, and set the DNS records the provider gives you. These steps require access to the domain registrar and hosting account. If using only one domain spelling, set `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` to that exact HTTPS origin.
 
-- Web development
-- JavaScript
-- Python & Flask
-- REST APIs
-- SQL & databases
-- Git & GitHub
-- Full-stack development
+After deployment, open the website on both phones. Create an account on one phone, make a group, and share its invite link with the other phone. The second person creates an account or logs in, opens the link, and joins. Both accounts then see expenses recorded in that group.
 
-Project Status
+## Password reset email (optional)
 
-Active Development
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` on the server. For Gmail, use an App Password. Never put mail credentials in frontend JavaScript.
 
-SmartSplit currently has a functional frontend with LocalStorage. Backend development with Flask is the next stage.
+## Security settings
 
-Future Vision
-
-The goal is to evolve SmartSplit into a full-stack, multi-user expense management platform with database storage,
-authentication, payment integration, and eventually a mobile application.
-
-Author
-
-Tanushree Mashyal
-
-GitHub · LinkedIn
+Production requires a random `SECRET_KEY`, secure session cookies, HTTPS, and exact HTTPS website origins in `CORS_ALLOWED_ORIGINS`. When the host terminates HTTPS at its trusted proxy and replaces forwarded headers, set `TRUST_PROXY_HEADERS=true` so Flask can verify browser requests arrived over HTTPS. The app only serves `.html`, `.js`, and `.css` frontend files; backend source and database files are not public routes.
