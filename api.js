@@ -12,9 +12,18 @@ try {
     throw new Error("Invalid backend URL. Set SMARTSPLIT_API_URL to your backend's /api address.");
 }
 const apiUsesLoopback = ["localhost", "127.0.0.1", "::1"].includes(SMARTSPLIT_API_URL.hostname);
+const privateIpv4Host = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname);
+const sameOriginLocalHttp = window.location.protocol === "http:" &&
+    privateIpv4Host && SMARTSPLIT_API_URL.origin === window.location.origin;
+
+function shareInviteOnWhatsApp(groupName, inviteUrl) {
+    const message = `Join my SmartSplit group "${groupName}" using this invite link: ${inviteUrl}`;
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+}
 
 async function api(path, options = {}) {
-    if (!apiUsesLoopback && SMARTSPLIT_API_URL.protocol !== "https:") {
+    if (!apiUsesLoopback && !sameOriginLocalHttp && SMARTSPLIT_API_URL.protocol !== "https:") {
         throw new Error("The backend must use HTTPS. Set SMARTSPLIT_API_URL to its HTTPS address.");
     }
     let response;

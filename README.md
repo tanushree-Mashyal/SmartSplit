@@ -11,7 +11,7 @@ python -m pip install -r backend/requirements.txt
 python backend/app.py
 ```
 
-Open `http://127.0.0.1:5000` in a browser. The local SQLite database is created at `backend/smartsplit.db`.
+Open `http://127.0.0.1:5000` in a browser. The local SQLite database is created at `backend/smartsplit.db`. The server listens on your Wi-Fi network as well, so another phone on the same Wi-Fi can open `http://<computer-ip>:5000`. Sign-in stays active for 30 days unless you log out or clear browser cookies.
 
 ## Publish as one website
 

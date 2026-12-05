@@ -44,7 +44,7 @@ app.config["SESSION_COOKIE_SAMESITE"] = (
 app.config["SESSION_COOKIE_SECURE"] = secure_cookie
 app.config["SESSION_COOKIE_NAME"] = "splittrack_session"
 app.config["SESSION_COOKIE_PATH"] = "/"
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 if os.environ.get("TRUST_PROXY_HEADERS", "false").lower() == "true":
     # Set only when one trusted reverse proxy removes incoming forwarded headers
@@ -1105,4 +1105,8 @@ create_table()
 
 if __name__ == "__main__":
     # Debug mode is for local development only.
-    app.run(debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true")
+    # Bind on the local network too, so phones on the same Wi-Fi can test the app.
+    app.run(
+        host=os.environ.get("HOST", "0.0.0.0"),
+        debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true",
+    )

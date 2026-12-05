@@ -39,19 +39,8 @@ function renderSavedGroups(groups) {
             const link = makeInviteLink(group.invite_code);
             const share = document.createElement("button");
             share.type = "button";
-            share.textContent = "Share Invite";
-            share.addEventListener("click", async () => {
-                try {
-                    if (navigator.share) {
-                        await navigator.share({ title: `${group.name} invite`, text: `Join my SplitTrack group: ${group.name}`, url: link });
-                    } else {
-                        await navigator.clipboard.writeText(link);
-                        alert("Invite link copied. Paste it into WhatsApp or another chat.");
-                    }
-                } catch (error) {
-                    if (error.name !== "AbortError") alert("Could not share the invite link.");
-                }
-            });
+            share.textContent = "Send Invite on WhatsApp";
+            share.addEventListener("click", () => shareInviteOnWhatsApp(group.name, link));
             card.append(code, share);
         }
 
@@ -132,17 +121,8 @@ document.getElementById("copyInvite").addEventListener("click", async () => {
     }
 });
 
-document.getElementById("shareInvite").addEventListener("click", async () => {
-    try {
-        if (navigator.share) {
-            await navigator.share({ title: "SplitTrack group invite", url: inviteLinkInput.value });
-        } else {
-            await navigator.clipboard.writeText(inviteLinkInput.value);
-            alert("Invite link copied. Paste it into WhatsApp or another chat.");
-        }
-    } catch (error) {
-        if (error.name !== "AbortError") alert("Could not share the invite link.");
-    }
+document.getElementById("shareInvite").addEventListener("click", () => {
+    shareInviteOnWhatsApp("your group", inviteLinkInput.value);
 });
 
 loadSavedGroups();
