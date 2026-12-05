@@ -93,7 +93,8 @@ def enforce_api_origin():
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return None
     origin = request.headers.get("Origin")
-    if origin and origin.rstrip("/") not in ALLOWED_ORIGINS:
+    same_origin = bool(origin) and origin.rstrip("/") == request.host_url.rstrip("/")
+    if origin and origin.rstrip("/") not in ALLOWED_ORIGINS and not same_origin:
         return error("Request origin is not allowed.", 403)
     if IS_PRODUCTION and not origin:
         return error("An HTTPS browser origin is required.", 403)

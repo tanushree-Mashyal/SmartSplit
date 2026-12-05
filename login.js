@@ -2,11 +2,16 @@ let mode = "login";   // "login" or "register"
 
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
+const showPasswordInput = document.getElementById("showPassword");
 const submitBtn = document.getElementById("submitBtn");
 const message = document.getElementById("message");
 const formTitle = document.getElementById("formTitle");
 const toggleText = document.getElementById("toggleText");
 const toggleLink = document.getElementById("toggleLink");
+
+showPasswordInput.addEventListener("change", () => {
+    passwordInput.type = showPasswordInput.checked ? "text" : "password";
+});
 
 const inviteCode = new URLSearchParams(window.location.search).get("invite");
 
