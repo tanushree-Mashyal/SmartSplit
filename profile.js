@@ -68,6 +68,7 @@ if (joinGroupButton) {
                 members: group.members,
                 maxMembers: group.max_members,
                 memberNames: group.member_names || [],
+                memberDisplayNames: group.member_display_names || [],
                 role: group.role,
                 inviteCode: group.invite_code,
                 totalExpenses: Number(group.total_expenses || 0)

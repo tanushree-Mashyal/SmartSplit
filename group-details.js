@@ -44,6 +44,7 @@ async function loadGroupMembers() {
                         SmartSplit.saveGroups(groups.map(item => ({
                             id: item.id, name: item.name, members: item.members,
                             memberNames: item.member_names || [], role: item.role,
+                            memberDisplayNames: item.member_display_names || [],
                             inviteCode: item.invite_code,
                             maxMembers: item.max_members,
                             totalExpenses: Number(item.total_expenses || 0),
@@ -61,6 +62,9 @@ async function loadGroupMembers() {
         });
     } catch (error) {
         console.error("Could not load group members:", error);
+        const notice = document.createElement("li");
+        notice.textContent = "Could not load profile names. Restart the backend, then refresh this page.";
+        memberList.appendChild(notice);
     }
 }
 
@@ -215,7 +219,9 @@ function renderSmartSplit() {
 
     groupName.textContent = group.name || "Unnamed Group";
 
-    const members = group.memberNames || [];
+    const members = group.memberDisplayNames?.length
+        ? group.memberDisplayNames
+        : (group.memberNames || []);
 
     groupMemberCount.textContent =
         `${members.length} member${members.length === 1 ? "" : "s"}`;

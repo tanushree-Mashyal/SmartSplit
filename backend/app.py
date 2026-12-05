@@ -809,7 +809,7 @@ def get_groups():
             except (json.JSONDecodeError, TypeError):
                 member_names = []
             member_rows = conn.execute("""
-                SELECT COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name
+                SELECT COALESCE(NULLIF(TRIM(up.name), ''), 'Name not set') AS display_name
                 FROM group_members gm
                 JOIN users u ON u.id = gm.user_id
                 LEFT JOIN user_profiles up ON up.user_id = u.id
@@ -949,7 +949,7 @@ def get_group_members(group_id):
         if not is_group_member(conn, group_id, session["user_id"]):
             return error("Group not found or you are not a member.", 404)
         rows = conn.execute(
-            "SELECT u.id, u.email, COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name, "
+            "SELECT u.id, u.email, COALESCE(NULLIF(TRIM(up.name), ''), 'Name not set') AS display_name, "
             "gm.role, gm.joined_at FROM group_members gm "
             "JOIN users u ON u.id = gm.user_id "
             "LEFT JOIN user_profiles up ON up.user_id = u.id "

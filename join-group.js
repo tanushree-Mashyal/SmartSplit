@@ -40,6 +40,7 @@ joinButton.addEventListener("click", async () => {
             name: group.name,
             members: group.members,
             memberNames: group.member_names || [],
+            memberDisplayNames: group.member_display_names || [],
             role: group.role,
             inviteCode: group.invite_code,
             maxMembers: group.max_members,
