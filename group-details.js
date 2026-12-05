@@ -27,14 +27,14 @@ async function loadGroupMembers() {
         members.forEach(member => {
             const item = document.createElement("li");
             const name = document.createElement("span");
-            name.textContent = `${member.email}${member.role === "owner" ? " (owner)" : ""}`;
+            name.textContent = `${member.name}${member.role === "owner" ? " (owner)" : ""}`;
             item.appendChild(name);
             if (group.role === "owner" && member.role !== "owner") {
                 const removeButton = document.createElement("button");
                 removeButton.type = "button";
                 removeButton.textContent = "Remove";
                 removeButton.addEventListener("click", async () => {
-                    if (!confirm(`Remove ${member.email} from ${group.name}?`)) return;
+                    if (!confirm(`Remove ${member.name} from ${group.name}?`)) return;
                     removeButton.disabled = true;
                     try {
                         await api(`/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(member.id)}`, {

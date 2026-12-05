@@ -31,7 +31,11 @@ function renderSavedGroups(groups) {
         count.textContent = `Members: ${group.members} / ${group.max_members}`;
         const role = document.createElement("p");
         role.textContent = group.role === "owner" ? "You created this group" : "You are a member";
-        card.append(heading, count, role);
+        const names = document.createElement("p");
+        names.textContent = (group.member_display_names || []).length
+            ? `Group members: ${group.member_display_names.join(", ")}`
+            : "";
+        card.append(heading, count, names, role);
 
         if (group.invite_code) {
             const code = document.createElement("p");
@@ -64,6 +68,7 @@ async function loadSavedGroups() {
             members: group.members,
             maxMembers: group.max_members,
             memberNames: group.member_names || [],
+            memberDisplayNames: group.member_display_names || [],
             inviteCode: group.invite_code,
             role: group.role,
             totalExpenses: Number(group.total_expenses || 0)

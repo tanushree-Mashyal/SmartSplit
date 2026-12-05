@@ -808,6 +808,15 @@ def get_groups():
                 member_names = json.loads(row["member_names"] or "[]")
             except (json.JSONDecodeError, TypeError):
                 member_names = []
+            member_rows = conn.execute("""
+                SELECT COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name
+                FROM group_members gm
+                JOIN users u ON u.id = gm.user_id
+                LEFT JOIN user_profiles up ON up.user_id = u.id
+                WHERE gm.group_id = ?
+                ORDER BY gm.joined_at, u.id
+            """, (row["id"],)).fetchall()
+            member_display_names = [member["display_name"] for member in member_rows]
 
             result.append({
                 "id": row["id"],
@@ -816,6 +825,7 @@ def get_groups():
                 "max_members": row["max_members"],
                 "invite_code": row["invite_code"],
                 "member_names": member_names,
+                "member_display_names": member_display_names,
                 "account_members": (row["account_members"] or "").split(", ") if row["account_members"] else [],
                 "role": row["role"],
                 "total_expenses": row["total_expenses"] or 0,
@@ -904,7 +914,11 @@ def join_group_invite(invite_code):
         if group["members"] >= group["max_members"]:
             return error("This group is full.", 409)
 
-        user = conn.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute("""
+            SELECT u.email, COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name
+            FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
+            WHERE u.id = ?
+        """, (user_id,)).fetchone()
         names = json.loads(group["member_names"] or "[]")
         names.append(user["email"])
         conn.execute("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'member')",
@@ -918,7 +932,7 @@ def join_group_invite(invite_code):
             conn,
             [row["user_id"] for row in recipient_rows],
             "member_joined",
-            f"{user['email']} joined {group['name']}.",
+            f"{user['display_name']} joined {group['name']}.",
             group["id"],
         )
         conn.commit()
@@ -935,12 +949,15 @@ def get_group_members(group_id):
         if not is_group_member(conn, group_id, session["user_id"]):
             return error("Group not found or you are not a member.", 404)
         rows = conn.execute(
-            "SELECT u.id, u.email, gm.role, gm.joined_at FROM group_members gm "
-            "JOIN users u ON u.id = gm.user_id WHERE gm.group_id = ? ORDER BY gm.joined_at",
+            "SELECT u.id, u.email, COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name, "
+            "gm.role, gm.joined_at FROM group_members gm "
+            "JOIN users u ON u.id = gm.user_id "
+            "LEFT JOIN user_profiles up ON up.user_id = u.id "
+            "WHERE gm.group_id = ? ORDER BY gm.joined_at",
             (group_id,),
         ).fetchall()
         return jsonify([{
-            "id": row["id"], "email": row["email"],
+            "id": row["id"], "email": row["email"], "name": row["display_name"],
             "role": row["role"], "joinedAt": row["joined_at"],
         } for row in rows])
     finally:
@@ -990,8 +1007,10 @@ def remove_group_member(group_id, member_user_id):
             "SELECT name, member_names, members FROM groups WHERE id = ?", (group_id,)
         ).fetchone()
         member = conn.execute(
-            "SELECT u.email, gm.role FROM group_members gm "
+            "SELECT u.email, COALESCE(NULLIF(TRIM(up.name), ''), u.email) AS display_name, gm.role "
+            "FROM group_members gm "
             "JOIN users u ON u.id = gm.user_id "
+            "LEFT JOIN user_profiles up ON up.user_id = u.id "
             "WHERE gm.group_id = ? AND gm.user_id = ?",
             (group_id, member_user_id),
         ).fetchone()
@@ -1007,7 +1026,7 @@ def remove_group_member(group_id, member_user_id):
             conn,
             [row["user_id"] for row in recipient_rows],
             "member_removed",
-            f'{member["email"]} was removed from {group["name"]}.',
+            f'{member["display_name"]} was removed from {group["name"]}.',
             group_id,
         )
 

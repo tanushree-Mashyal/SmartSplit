@@ -50,6 +50,7 @@ function renderSmartSplit() {
         card.innerHTML = `
             <h3></h3>
             <p class="member-count"></p>
+            <p class="member-names"></p>
             <p class="expense-total"></p>
 
             <button type="button" class="view-group-button">
@@ -69,6 +70,10 @@ function renderSmartSplit() {
         card.querySelector("h3").textContent = group.name;
         card.querySelector(".member-count").textContent =
             `Members: ${memberCount}`;
+        const displayNames = group.memberDisplayNames || [];
+        card.querySelector(".member-names").textContent = displayNames.length
+            ? `Group members: ${displayNames.join(", ")}`
+            : "";
         card.querySelector(".expense-total").textContent =
             `Total Expenses: ${SmartSplit.money(totalExpenses)}`;
 
@@ -235,6 +240,7 @@ async function loadGroupsFromBackend() {
                 name: group.name,
                 members: group.members,
                 memberNames: memberNames,
+                memberDisplayNames: group.member_display_names || [],
                 role: group.role,
                 inviteCode: group.invite_code,
                 maxMembers: group.max_members,
