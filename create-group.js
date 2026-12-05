@@ -39,8 +39,10 @@ function renderSavedGroups(groups) {
             const link = makeInviteLink(group.invite_code);
             const share = document.createElement("button");
             share.type = "button";
-            share.textContent = "Send Invite on WhatsApp";
-            share.addEventListener("click", () => shareInviteOnWhatsApp(group.name, link));
+            share.textContent = "Share Invite";
+            share.addEventListener("click", () => shareInviteLink(group.name, link).catch(error => {
+                if (error.name !== "AbortError") alert("Could not share the invite link.");
+            }));
             card.append(code, share);
         }
 
@@ -122,7 +124,9 @@ document.getElementById("copyInvite").addEventListener("click", async () => {
 });
 
 document.getElementById("shareInvite").addEventListener("click", () => {
-    shareInviteOnWhatsApp("your group", inviteLinkInput.value);
+    shareInviteLink("your group", inviteLinkInput.value).catch(error => {
+        if (error.name !== "AbortError") alert("Could not share the invite link.");
+    });
 });
 
 loadSavedGroups();

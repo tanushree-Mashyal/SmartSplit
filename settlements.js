@@ -734,7 +734,7 @@ function updateReminderArea() {
 
 
     message.textContent =
-        "You will receive a reminder every 24 hours while you have pending payments.";
+        "If you still owe money 48 hours after an expense date, this page will remind you once a day while you have overdue payments.";
 
 
     button.textContent =
@@ -763,11 +763,54 @@ function updateReminderArea() {
 // PAYMENT REMINDER
 // ==========================================
 
+function getOverdueAmount(person, breakdown, now) {
+    const owedItems = (breakdown[person] || [])
+        .filter(item => item.type === "owe" && item.date)
+        .map(item => ({
+            ...item,
+            expenseTime: Date.parse(`${item.date}T00:00:00`),
+            remaining: Number(item.amount || 0),
+            groupId: String(item.groupId || ""),
+        }))
+        .filter(item => Number.isFinite(item.expenseTime))
+        .sort((a, b) => a.expenseTime - b.expenseTime);
+
+    const myEmail = getYourName().toLowerCase();
+    const otherEmail = person.toLowerCase();
+    const paidByGroup = {};
+    SmartSplit.settlements().forEach(settlement => {
+        if (settlement.status !== "completed") return;
+        if ((settlement.fromEmail || "").toLowerCase() !== myEmail ||
+            (settlement.toEmail || "").toLowerCase() !== otherEmail) return;
+        const groupId = String(settlement.groupId || "");
+        paidByGroup[groupId] = (paidByGroup[groupId] || 0) + Number(settlement.amount || 0);
+    });
+
+    let overdue = 0;
+    owedItems.forEach(item => {
+        const groupPayment = paidByGroup[item.groupId] || 0;
+        const appliedPayment = Math.min(item.remaining, groupPayment);
+        item.remaining -= appliedPayment;
+        paidByGroup[item.groupId] = groupPayment - appliedPayment;
+        if (now - item.expenseTime >= 48 * 60 * 60 * 1000) {
+            overdue += item.remaining;
+        }
+    });
+    return overdue;
+}
+
 function showPaymentReminder(
-    peopleYouOwe
+    peopleYouOwe,
+    breakdown
 ) {
 
-    if (!peopleYouOwe.length) {
+    const now = Date.now();
+    const overduePeople = peopleYouOwe.map(person => {
+        const amount = Math.min(person.amount, getOverdueAmount(person.person, breakdown, now));
+        return amount > 0.005 ? { person: person.person, amount } : null;
+    }).filter(person => person && person.amount > 0.005);
+
+    if (!overduePeople.length) {
         return;
     }
 
@@ -779,10 +822,6 @@ function showPaymentReminder(
     if (!profile.reminder) {
         return;
     }
-
-
-    const now =
-        Date.now();
 
 
     const lastReminder =
@@ -821,7 +860,7 @@ function showPaymentReminder(
 
 
     const lines =
-        peopleYouOwe.map(
+        overduePeople.map(
             function (item) {
 
                 return (
@@ -1465,7 +1504,8 @@ function displaySettlements() {
     updateReminderArea();
 
     showPaymentReminder(
-        peopleYouOwe
+        peopleYouOwe,
+        breakdown
     );
 }
 
@@ -1503,6 +1543,7 @@ function displaySettlements() {
  }
 
  loadSettlementsFromBackend();
+ window.setInterval(displaySettlements, 60 * 1000);
 
 
 

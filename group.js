@@ -57,7 +57,7 @@ function renderSmartSplit() {
             </button>
 
             <button type="button" class="invite-group-button">
-                Send Invite on WhatsApp
+                Share Invite
             </button>
 
             <button type="button" class="delete-group-button">
@@ -90,7 +90,9 @@ function renderSmartSplit() {
             const inviteUrl = new URL("join-group.html", window.location.href);
             inviteUrl.searchParams.set("code", group.inviteCode);
             const url = inviteUrl.toString();
-            shareInviteOnWhatsApp(group.name, url);
+            shareInviteLink(group.name, url).catch(error => {
+                if (error.name !== "AbortError") alert("Could not share the invite link.");
+            });
         });
 
         // DELETE GROUP

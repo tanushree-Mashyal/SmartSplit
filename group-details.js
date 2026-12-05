@@ -17,6 +17,53 @@ const settlementStatus = document.getElementById("settlementStatus");
 const settleButton = document.getElementById("settleButton");
 const addExpenseButton = document.getElementById("addExpenseButton");
 
+async function loadGroupMembers() {
+    const group = SmartSplit.selectedGroup();
+    if (!group) return;
+    try {
+        const members = await api(`/groups/${encodeURIComponent(group.id)}/members`);
+        memberList.replaceChildren();
+        groupMemberCount.textContent = `${members.length} member${members.length === 1 ? "" : "s"}`;
+        members.forEach(member => {
+            const item = document.createElement("li");
+            const name = document.createElement("span");
+            name.textContent = `${member.email}${member.role === "owner" ? " (owner)" : ""}`;
+            item.appendChild(name);
+            if (group.role === "owner" && member.role !== "owner") {
+                const removeButton = document.createElement("button");
+                removeButton.type = "button";
+                removeButton.textContent = "Remove";
+                removeButton.addEventListener("click", async () => {
+                    if (!confirm(`Remove ${member.email} from ${group.name}?`)) return;
+                    removeButton.disabled = true;
+                    try {
+                        await api(`/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(member.id)}`, {
+                            method: "DELETE",
+                        });
+                        const groups = await api("/groups");
+                        SmartSplit.saveGroups(groups.map(item => ({
+                            id: item.id, name: item.name, members: item.members,
+                            memberNames: item.member_names || [], role: item.role,
+                            inviteCode: item.invite_code,
+                            maxMembers: item.max_members,
+                            totalExpenses: Number(item.total_expenses || 0),
+                        })));
+                        renderSmartSplit();
+                        await loadGroupMembers();
+                    } catch (error) {
+                        alert(error.message || "Could not remove this member.");
+                        removeButton.disabled = false;
+                    }
+                });
+                item.append(" ", removeButton);
+            }
+            memberList.appendChild(item);
+        });
+    } catch (error) {
+        console.error("Could not load group members:", error);
+    }
+}
+
 
 // =================================================
 // GET CURRENT USER
@@ -472,4 +519,4 @@ window.addEventListener("smartsplit:updated", function() {
 // INITIAL LOAD
 // =================================================
 
-loadExpensesFromBackend();
+loadExpensesFromBackend().then(loadGroupMembers);

@@ -225,6 +225,18 @@ def create_table():
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS ix_group_members_user ON group_members(user_id, group_id)")
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                group_id INTEGER,
+                kind TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                read_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_notifications_user_read ON notifications(user_id, read_at, id)")
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS user_profiles (
                 user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 name TEXT NOT NULL DEFAULT '', upi TEXT NOT NULL DEFAULT '',
@@ -427,6 +439,13 @@ def is_group_owner(conn, group_id, user_id):
     return row is not None and row["role"] == "owner"
 
 
+def notify_users(conn, user_ids, kind, message, group_id=None):
+    conn.executemany(
+        "INSERT INTO notifications (user_id, group_id, kind, message) VALUES (?, ?, ?, ?)",
+        [(user_id, group_id, kind, message) for user_id in set(user_ids)],
+    )
+
+
 # =========================================================
 # HOME
 # =========================================================
@@ -560,6 +579,35 @@ def current_user():
         return jsonify({
             "user": {"id": user["id"], "email": user["email"]}
         })
+    finally:
+        conn.close()
+
+
+@app.route("/api/notifications", methods=["GET", "POST"])
+@login_required
+def user_notifications():
+    user_id = session["user_id"]
+    conn = get_db_connection()
+    try:
+        if request.method == "POST":
+            conn.execute(
+                "UPDATE notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                "WHERE user_id = ? AND read_at IS NULL",
+                (user_id,),
+            )
+            conn.commit()
+            return jsonify({"message": "Notifications marked as read."})
+
+        rows = conn.execute(
+            "SELECT id, group_id, kind, message, created_at, read_at "
+            "FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 100",
+            (user_id,),
+        ).fetchall()
+        return jsonify([{
+            "id": row["id"], "groupId": row["group_id"], "kind": row["kind"],
+            "message": row["message"], "createdAt": row["created_at"],
+            "readAt": row["read_at"],
+        } for row in rows])
     finally:
         conn.close()
 
@@ -862,8 +910,38 @@ def join_group_invite(invite_code):
                      (group["id"], user_id))
         conn.execute("UPDATE groups SET members = members + 1, member_names = ? WHERE id = ?",
                      (json.dumps(names), group["id"]))
+        recipient_rows = conn.execute(
+            "SELECT user_id FROM group_members WHERE group_id = ?", (group["id"],)
+        ).fetchall()
+        notify_users(
+            conn,
+            [row["user_id"] for row in recipient_rows],
+            "member_joined",
+            f"{user['email']} joined {group['name']}.",
+            group["id"],
+        )
         conn.commit()
         return jsonify({"message": "You joined the group.", "groupId": group["id"]})
+    finally:
+        conn.close()
+
+
+@app.route("/api/groups/<int:group_id>/members", methods=["GET"])
+@login_required
+def get_group_members(group_id):
+    conn = get_db_connection()
+    try:
+        if not is_group_member(conn, group_id, session["user_id"]):
+            return error("Group not found or you are not a member.", 404)
+        rows = conn.execute(
+            "SELECT u.id, u.email, gm.role, gm.joined_at FROM group_members gm "
+            "JOIN users u ON u.id = gm.user_id WHERE gm.group_id = ? ORDER BY gm.joined_at",
+            (group_id,),
+        ).fetchall()
+        return jsonify([{
+            "id": row["id"], "email": row["email"],
+            "role": row["role"], "joinedAt": row["joined_at"],
+        } for row in rows])
     finally:
         conn.close()
 
@@ -874,17 +952,76 @@ def delete_group(group_id):
     conn = get_db_connection()
     try:
         group = conn.execute(
-            "SELECT id FROM groups WHERE id = ?", (group_id,)
+            "SELECT id, name FROM groups WHERE id = ?", (group_id,)
         ).fetchone()
         if group is None:
             return error("Group not found.", 404)
         if not is_group_owner(conn, group_id, session["user_id"]):
             return error("Only the group owner can delete this group.", 403)
 
+        member_rows = conn.execute(
+            "SELECT user_id FROM group_members WHERE group_id = ?", (group_id,)
+        ).fetchall()
+        notify_users(
+            conn,
+            [row["user_id"] for row in member_rows],
+            "group_deleted",
+            f'The group "{group["name"]}" was deleted by its owner.',
+            group_id,
+        )
         conn.execute("DELETE FROM expenses WHERE group_id = ?", (group_id,))
         conn.execute("DELETE FROM groups WHERE id = ?", (group_id,))
         conn.commit()
         return jsonify({"message": "Group and its expenses deleted successfully."})
+    finally:
+        conn.close()
+
+
+@app.route("/api/groups/<int:group_id>/members/<int:member_user_id>", methods=["DELETE"])
+@login_required
+def remove_group_member(group_id, member_user_id):
+    conn = get_db_connection()
+    try:
+        if not is_group_owner(conn, group_id, session["user_id"]):
+            return error("Only the group owner can remove members.", 403)
+
+        group = conn.execute(
+            "SELECT name, member_names, members FROM groups WHERE id = ?", (group_id,)
+        ).fetchone()
+        member = conn.execute(
+            "SELECT u.email, gm.role FROM group_members gm "
+            "JOIN users u ON u.id = gm.user_id "
+            "WHERE gm.group_id = ? AND gm.user_id = ?",
+            (group_id, member_user_id),
+        ).fetchone()
+        if group is None or member is None:
+            return error("Group member not found.", 404)
+        if member["role"] == "owner":
+            return error("The group owner cannot be removed from the group.", 400)
+
+        recipient_rows = conn.execute(
+            "SELECT user_id FROM group_members WHERE group_id = ?", (group_id,)
+        ).fetchall()
+        notify_users(
+            conn,
+            [row["user_id"] for row in recipient_rows],
+            "member_removed",
+            f'{member["email"]} was removed from {group["name"]}.',
+            group_id,
+        )
+
+        names = json.loads(group["member_names"] or "[]")
+        names = [name for name in names if name.lower() != member["email"].lower()]
+        conn.execute(
+            "DELETE FROM group_members WHERE group_id = ? AND user_id = ?",
+            (group_id, member_user_id),
+        )
+        conn.execute(
+            "UPDATE groups SET members = MAX(1, members - 1), member_names = ? WHERE id = ?",
+            (json.dumps(names), group_id),
+        )
+        conn.commit()
+        return jsonify({"message": "Member removed and notifications created."})
     finally:
         conn.close()
 

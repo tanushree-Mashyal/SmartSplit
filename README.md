@@ -2,6 +2,8 @@
 
 SmartSplit is a shared expense tracking website. It has account registration and login, private groups, invite links, shared expenses, balances, and settlements. The Flask server serves both the website and its API, so phones use one HTTPS address and group data is stored in the server database rather than only on one phone.
 
+Invite sharing uses the phone or browser's share sheet, with a copy-link fallback. Membership and group deletion notices appear in the signed-in app. When payment reminders are enabled in Profile, the Settlements page alerts about an unpaid balance 48 hours after the expense date while that page is open. These are in-app alerts, not push notifications delivered while the browser is closed.
+
 ## Run locally
 
 Install Python and the dependencies, then start the server from the project folder:

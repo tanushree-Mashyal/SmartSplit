@@ -16,10 +16,18 @@ const privateIpv4Host = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(wind
 const sameOriginLocalHttp = window.location.protocol === "http:" &&
     privateIpv4Host && SMARTSPLIT_API_URL.origin === window.location.origin;
 
-function shareInviteOnWhatsApp(groupName, inviteUrl) {
-    const message = `Join my SmartSplit group "${groupName}" using this invite link: ${inviteUrl}`;
-    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+async function shareInviteLink(groupName, inviteUrl) {
+    const message = `Join my SmartSplit group "${groupName}" using this invite link.`;
+    if (navigator.share) {
+        await navigator.share({ title: `${groupName} invite`, text: message, url: inviteUrl });
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(inviteUrl);
+        alert("Invite link copied. Paste it into WhatsApp, Messages, email, or any other app.");
+    } catch (_) {
+        window.prompt("Copy this invite link and send it in any app:", inviteUrl);
+    }
 }
 
 async function api(path, options = {}) {
@@ -75,8 +83,9 @@ const publicPages = [
     "login.html", "join-group.html", "forgot-password.html", "reset-password.html"
 ];
 const currentPage = window.location.pathname.split("/").pop();
+let loginCheck = Promise.resolve(null);
 if (!publicPages.includes(currentPage)) {
-    requireLogin();
+    loginCheck = requireLogin();
 }
 
 // Add a Logout link to the nav bar automatically
@@ -99,4 +108,67 @@ document.addEventListener("DOMContentLoaded", () => {
         window.location.href = "login.html";
     });
     nav.appendChild(link);
+
+    loginCheck.then(user => {
+        if (!user) return;
+        const notificationButton = document.createElement("button");
+        notificationButton.type = "button";
+        notificationButton.textContent = "Notifications";
+        notificationButton.setAttribute("aria-expanded", "false");
+        const panel = document.createElement("aside");
+        panel.hidden = true;
+        panel.setAttribute("aria-label", "Notifications");
+        panel.style.cssText = "position:fixed;z-index:1000;top:70px;right:16px;width:min(360px,calc(100vw - 32px));max-height:65vh;overflow:auto;padding:16px;background:#172033;color:#e2e8f0;border:1px solid #475569;border-radius:12px;box-shadow:0 12px 32px #0008";
+        const heading = document.createElement("h2");
+        heading.textContent = "Notifications";
+        const list = document.createElement("ul");
+        list.style.paddingLeft = "20px";
+        const markRead = document.createElement("button");
+        markRead.type = "button";
+        markRead.textContent = "Mark all as read";
+        panel.append(heading, list, markRead);
+
+        notificationButton.addEventListener("click", () => {
+            panel.hidden = !panel.hidden;
+            notificationButton.setAttribute("aria-expanded", String(!panel.hidden));
+        });
+        markRead.addEventListener("click", async () => {
+            try {
+                await api("/notifications", { method: "POST" });
+                await refreshNotifications();
+            } catch (error) {
+                console.error("Could not mark notifications as read:", error);
+            }
+        });
+        nav.appendChild(notificationButton);
+        document.body.appendChild(panel);
+
+        async function refreshNotifications() {
+            try {
+                const notifications = await api("/notifications");
+                const unread = notifications.filter(item => !item.readAt).length;
+                notificationButton.textContent = unread
+                    ? `Notifications (${unread})`
+                    : "Notifications";
+                list.replaceChildren();
+                if (!notifications.length) {
+                    const empty = document.createElement("li");
+                    empty.textContent = "You have no notifications.";
+                    list.appendChild(empty);
+                } else {
+                    notifications.forEach(item => {
+                        const row = document.createElement("li");
+                        row.textContent = `${item.message} ${item.readAt ? "" : "(new)"}`;
+                        row.style.marginBottom = "10px";
+                        list.appendChild(row);
+                    });
+                }
+            } catch (error) {
+                console.error("Could not load notifications:", error);
+            }
+        }
+
+        refreshNotifications();
+        window.setInterval(refreshNotifications, 30000);
+    });
 });
